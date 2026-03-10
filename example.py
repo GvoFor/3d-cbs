@@ -18,6 +18,7 @@ example_save_folder.mkdir(parents=True, exist_ok=True)
 
 # ↓ Input ↓
 ADDITIONAL_DUMMIES_PER_SEGMENT = [3,4]
+REFINEMENT_ITERATIONS_N = 10
 SUBSEGMENTS_N = 25
 
 DRAW_CURVATURE = False
@@ -236,6 +237,7 @@ def run_example_to_compare_cbs_with_real_curve(example_func, save_file_name: str
     cbs_variables, axis, ls, nodes, dummy_indices = construct_smart_cbs(
         nodes, dummies, tangent_start, tangent_end,
         additional_dummies_per_segment=ADDITIONAL_DUMMIES_PER_SEGMENT,
+        refinement_iterations_n=REFINEMENT_ITERATIONS_N,
     )
 
     curvature, torsion = get_cbs_curvature_and_torsion(cbs_variables, axis, ls, SUBSEGMENTS_N)
@@ -306,6 +308,7 @@ def run_example_to_compare_cbs_with_library_curve(example_func, save_file_name: 
     cbs_variables, axis, ls, nodes, dummy_indices = construct_smart_cbs(
         points, dummies, tangent_start, tangent_finish,
         additional_dummies_per_segment=ADDITIONAL_DUMMIES_PER_SEGMENT,
+        refinement_iterations_n=REFINEMENT_ITERATIONS_N,
     )
 
     curvature, torsion = get_cbs_curvature_and_torsion(cbs_variables, axis, ls, SUBSEGMENTS_N)

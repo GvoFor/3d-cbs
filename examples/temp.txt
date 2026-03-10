@@ -1,2 +1,0 @@
-Real curve L: 3.6576603172117483; quality: 0.739494
-Our curve L: 3.6577954655217524; quality: 0.776712
