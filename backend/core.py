@@ -109,11 +109,6 @@ def _construct_lse(
     dummies: np.ndarray,
     start_tangent: np.ndarray = None,       # [x,y,z]
     finish_tangent: np.ndarray = None,      # [x,y,z]
-    start_normal: np.ndarray = None,        # [x,y,z]
-    start_momentum: np.ndarray = None,      # [  y,z]
-    finish_normal: np.ndarray = None,       # [x,y,z]
-    finish_momentum: np.ndarray = None,     # [  y,z]
-    forced_dummies: tuple[int, int] = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     loop = any(x is None for x in (start_tangent, finish_tangent))
 
@@ -151,26 +146,6 @@ def _construct_lse(
         a[-2,-6], b[-2] = 1, get_signed_angle(axis[-2][0], project_and_normalize(finish_tangent, axis[-2][1]), axis[-2][1])
         a[-1,-5], b[-1] = 1, get_signed_angle(axis[-2][0], project_and_normalize(finish_tangent, axis[-2][2]), axis[-2][2])
 
-        is_hermit_2 = not any(x is None for x in (start_normal, start_momentum, finish_normal, finish_momentum, forced_dummies))
-        if is_hermit_2:
-            fd1, fd2 = forced_dummies
-            if not dummies[fd1] or not dummies[fd2]:
-                print("WARNING: forced dummies not available! Momentum constrains are not applied.")
-            else:
-                start_normal, finish_normal = normalize(start_normal), normalize(finish_normal)
-
-                start_binormal = start_tangent.dot(start_normal)
-                start_momentum = start_momentum[0] * start_normal + start_momentum[1] * start_binormal
-                i = fd1 // 2 * UNKNOWNS_N_PER_EDGE * 2 + (UNKNOWNS_N_PER_EDGE - 2)
-                a[i,  4], b[i  ] = 1, start_momentum.dot(axis[0][1])
-                a[i+1,5], b[i+1] = 1, start_momentum.dot(axis[0][2])
-
-                finish_binormal = finish_tangent.dot(finish_normal)
-                finish_momentum = finish_momentum[0] * finish_normal + finish_momentum[1] * finish_binormal
-                i = fd2 // 2 * UNKNOWNS_N_PER_EDGE * 2 + (UNKNOWNS_N_PER_EDGE - 2)
-                a[i,  -4], b[i  ] = 1, finish_momentum.dot(axis[0][1])
-                a[i+1,-3], b[i+1] = 1, finish_momentum.dot(axis[0][2])
-
     return a, b
 
 def _solve_lse(a: np.ndarray, b: np.ndarray) -> np.ndarray:
@@ -187,18 +162,13 @@ def construct_cbs(
     dummies: np.ndarray = None,
     start_tangent: np.ndarray = None,
     finish_tangent: np.ndarray = None,
-    start_normal: np.ndarray = None,
-    start_momentum: np.ndarray = None,
-    finish_normal: np.ndarray = None,
-    finish_momentum: np.ndarray = None,
-    forced_dummies: tuple[int, int] = None,
     debug: bool = False,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     if dummies is None:
         dummies = np.zeros(len(points))
     axis, ls = _construct_local_axis(points, finish_tangent)
     rolls, pitches = _get_rolls_and_pitches(axis)
-    a, b = _construct_lse(axis, ls, rolls, pitches, dummies, start_tangent, finish_tangent, start_normal, start_momentum, finish_normal, finish_momentum, forced_dummies)
+    a, b = _construct_lse(axis, ls, rolls, pitches, dummies, start_tangent, finish_tangent)
     if debug: _save_lse(a, b)
     cbs_variables = _solve_lse(a, b)
     if debug: _save_cbs_variables(cbs_variables)
@@ -238,9 +208,6 @@ def get_cbs_velocity_at_point(variables: np.ndarray) -> np.ndarray:
         -an * can + wb * san * mn,
     ])
 
-    # an, ab = variables[2], variables[3]
-    # return np.array([1, ab, -an])
-
 def get_cbs_acceleration_at_point(variables: np.ndarray) -> np.ndarray:
     wn, wb, an, ab, mn, mb, qn, qb = variables
     san, sab, can, cab = np.sin(an), np.sin(ab), np.cos(an), np.cos(ab)
@@ -254,9 +221,6 @@ def get_cbs_acceleration_at_point(variables: np.ndarray) -> np.ndarray:
         mn * can - 2 * an * san * mn - wb * can * mn * mn + wb * san * qb,
     ])
 
-    # mn, mb = variables[4], variables[5]
-    # return np.array([0, -mb, mn])
-
 def get_cbs_acceleration_deriv_at_point(variables: np.ndarray) -> np.ndarray:
     wn, wb, an, ab, mn, mb, qn, qb = variables
     san, sab, can, cab = np.sin(an), np.sin(ab), np.cos(an), np.cos(ab)
@@ -269,9 +233,6 @@ def get_cbs_acceleration_deriv_at_point(variables: np.ndarray) -> np.ndarray:
 
         qb*can + 3*san*mn**2 + 3*an*can*mn**2 - 3*an*san*qb - 3*wb*can*mn*qb - wb*san*mn**3,
     ])
-
-    # qn, qb = variables[6], variables[7]
-    # return np.array([0, qn, qb])
 
 def get_cbs_segments_n(cbs_variables: np.ndarray) -> int:
     return len(cbs_variables) // 16

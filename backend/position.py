@@ -43,12 +43,7 @@ def construct_smart_cbs(
     dummies: np.ndarray = None,
     start_tangent: np.ndarray = None,
     finish_tangent: np.ndarray = None,
-    start_normal: np.ndarray = None,
-    start_momentum: np.ndarray = None,
-    finish_normal: np.ndarray = None,
-    finish_momentum: np.ndarray = None,
-    forced_dummies: tuple[int, int] = None,
-    additional_dummies_per_segment: list[int] = None, # pitch_accuracy: float = None,
+    additional_dummies_per_segment: list[int] = None,
     debug: bool = False,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     loop = any(x is None for x in (start_tangent, finish_tangent))
@@ -56,13 +51,8 @@ def construct_smart_cbs(
         additional_dummies_per_segment = []
     if dummies is None:
         dummies = np.zeros(len(nodes))
-    w, axis, ls = construct_cbs(nodes, dummies, start_tangent, finish_tangent, start_normal, start_momentum, finish_normal, finish_momentum, forced_dummies, debug)
+    w, axis, ls = construct_cbs(nodes, dummies, start_tangent, finish_tangent, debug)
     for dummies_per_segment in additional_dummies_per_segment:
         nodes, dummies = get_cbs_points(nodes, dummies, w, axis, ls, dummies_per_segment + 1, loop)
-        if forced_dummies is not None:
-            forced_dummies = (
-                (dummies_per_segment + 1) * forced_dummies[0],
-                (dummies_per_segment + 1) * forced_dummies[1],
-            )
-        w, axis, ls = construct_cbs(nodes, dummies, start_tangent, finish_tangent, start_normal, start_momentum, finish_normal, finish_momentum, forced_dummies, debug)
+        w, axis, ls = construct_cbs(nodes, dummies, start_tangent, finish_tangent, debug)
     return w, axis, ls, nodes, dummies

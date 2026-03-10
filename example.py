@@ -371,7 +371,6 @@ def run_example_to_compare_cbs_with_library_curve(example_func, save_file_name: 
     )
 
     # Plot CBS
-
     plot_3d_cbs(
         ax_points, nodes, dummy_indices, cbs_variables, axis, ls, color='coral', subsegments_n=SUBSEGMENTS_N,
     )
@@ -380,14 +379,6 @@ def run_example_to_compare_cbs_with_library_curve(example_func, save_file_name: 
         ADDITIONAL_DUMMIES_PER_SEGMENT, dummies, color='#ff5f70aa', subsegments_n=SUBSEGMENTS_N,
     )
 
-    # ax_points.plot3D(real_points[:, 0], real_points[:, 1], real_points[:, 2], color='#008080aa')
-
-    # real_curvature_mag = [np.linalg.norm(k) for k in real_curvature]
-    # real_normalized_s = real_s / real_s[-1]
-
-    # ax_curvature1.plot(real_s, real_curvature_mag, color='#008080aa')
-    # ax_curvature2.plot(real_normalized_s, real_curvature_mag, color='#008080aa')
-
     if file_path:
         plt.savefig(f"{file_path}.png")
 
@@ -395,9 +386,6 @@ def run_example_to_compare_cbs_with_library_curve(example_func, save_file_name: 
 
 
 if __name__ == '__main__':
-    ADDITIONAL_DUMMIES_PER_SEGMENT = []
-    run_example_to_compare_cbs_with_real_curve(lambda: example_helix(r=1, h=1, segments_n=4), save_file_name="temp")
-
     # === Helix curve ===
     # ADDITIONAL_DUMMIES_PER_SEGMENT = []
     # run_example_to_compare_cbs_with_real_curve(lambda: example_helix(r=1, h=1, segments_n=4), save_file_name="helix_1_part_1")

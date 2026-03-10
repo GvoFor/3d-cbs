@@ -41,18 +41,8 @@ def plot_curvature_and_torsion(
     torsion = np.array([np.linalg.norm(t) for t in torsion])
     darbu = (curvature**2 + torsion**2) ** 0.5
 
-    # initial_dummy_indices = np.append(initial_dummy_indices, initial_dummy_indices[-1]) # TODO: Why need this?
-
     node_ss_colors = ['#cc0000aa' if di else '#223322aa' for di in initial_dummy_indices]
     skip_n = int(np.prod([d + 1 for d in dummies_per_segment])) * subsegments_n
-    # node_ss = ss[::skip_n]
-
-    # Absolute s values
-    # ax_curvature.plot(ss, curvature, color=color)
-    # ax_curvature.vlines(node_ss, ymin=np.min(curvature), ymax=np.max(curvature), colors=node_ss_colors, linestyles='dashed')
-    #
-    # ax_torsion.plot(ss, torsion, color=color)
-    # ax_torsion.vlines(node_ss, ymin=np.min(torsion), ymax=np.max(torsion), colors=node_ss_colors, linestyles='dashed')
 
     cbs_length = ss[-1]
     ss_normalized = ss / cbs_length
