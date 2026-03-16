@@ -3,13 +3,13 @@ import numpy as np
 from backend.core import get_cbs_variables_at_point, get_cbs_velocity_at_point, get_cbs_segments_n
 from backend.utils import find_segment_i_and_local_l
 
-# def get_cbs_l(cbs_variables: np.ndarray, ls: np.ndarray, subsegments_n: int) -> np.ndarray:
-#     l = [0]
-#     for i in range(get_cbs_segments_n(cbs_variables)):
-#         ds = ls[i] / subsegments_n
-#         for j in range(0, subsegments_n):
-#             l.append(l[-1] + ds)
-#     return np.array(l)
+def get_cbs_l(cbs_variables: np.ndarray, ls: np.ndarray, subsegments_n: int) -> np.ndarray:
+    l = [0]
+    for i in range(get_cbs_segments_n(cbs_variables)):
+        ds = ls[i] / subsegments_n
+        for j in range(0, subsegments_n):
+            l.append(l[-1] + ds)
+    return np.array(l)
 
 def get_cbs_s(cbs_variables: np.ndarray, ls: np.ndarray, subsegments_n: int) -> np.ndarray:
     ss = [0]

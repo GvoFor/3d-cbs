@@ -3,7 +3,8 @@ matplotlib.use('tkagg')
 from mpl_toolkits.axisartist import Axes
 from mpl_toolkits.mplot3d import Axes3D
 import numpy as np
-from backend import get_cbs_points, get_cbs_curvature_and_torsion, get_cbs_s
+from backend import get_cbs_points, get_cbs_curvature_and_torsion, get_cbs_s, get_cbs_curvature_and_numeric_torsion
+
 
 def plot_3d_cbs(
     ax_points: Axes3D,
@@ -34,11 +35,11 @@ def plot_curvature_and_torsion(
     initial_dummy_indices: np.ndarray,
     subsegments_n: int,
     color: str,
+    numeric: bool = False,
 ):
     ss = get_cbs_s(cbs_variables, ls, subsegments_n)
-    curvature, torsion = get_cbs_curvature_and_torsion(cbs_variables, axis, ls, subsegments_n)
-    curvature = np.array([np.linalg.norm(k) for k in curvature])
-    torsion = np.array([np.linalg.norm(t) for t in torsion])
+    curvature, torsion = get_cbs_curvature_and_numeric_torsion(cbs_variables, axis, ls, subsegments_n) \
+        if numeric else get_cbs_curvature_and_torsion(cbs_variables, ls, subsegments_n)
     darbu = (curvature**2 + torsion**2) ** 0.5
 
     node_ss_colors = ['#cc0000aa' if di else '#223322aa' for di in initial_dummy_indices]

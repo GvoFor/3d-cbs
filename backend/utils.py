@@ -66,3 +66,7 @@ def find_segment_i_and_local_l(ls: np.ndarray, l: float) -> tuple[int, float]:
         segment_i += 1
     l = min(l, ls[segment_i]) # clamp
     return segment_i, l
+
+def vec_normalized_sum(v1: np.ndarray, v2: np.ndarray) -> np.ndarray:
+    v = v1 + v2
+    return v / np.linalg.norm(v)

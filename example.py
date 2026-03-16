@@ -1,6 +1,7 @@
 import numpy as np
 
-from backend import construct_smart_cbs, get_cbs_curvature_and_torsion, get_cbs_s, get_cbs_darbu_integral
+from backend import construct_smart_cbs, get_cbs_curvature_and_torsion, get_cbs_s, get_cbs_darbu_integral, \
+    get_cbs_curvature_and_numeric_torsion
 from frontend import plot_3d_cbs, plot_curvature_and_torsion, plot_yz_plane
 
 import matplotlib
@@ -18,13 +19,8 @@ example_save_folder.mkdir(parents=True, exist_ok=True)
 
 # ↓ Input ↓
 ADDITIONAL_DUMMIES_PER_SEGMENT = [3,4]
-REFINEMENT_ITERATIONS_N = 10
+REFINEMENT_ITERATIONS_N = 3
 SUBSEGMENTS_N = 25
-
-DRAW_CURVATURE = False
-DRAW_CURVATURE_N = 21
-DRAW_CURVATURE_SCALAR = 0.4
-SAVE_SIMILARITY_TABLE = False
 # ↑ Input ↑
 
 
@@ -231,7 +227,7 @@ def example_curve_between_walls(
     tangent_finish = np.array(finish_dir) / np.linalg.norm(finish_dir)
     return finish_point[0], points, dummies, tangent_start, tangent_finish
 
-def run_example_to_compare_cbs_with_real_curve(example_func, save_file_name: str | None = None):
+def run_example_to_compare_cbs_with_real_curve(example_func, save_file_name: str | None = None, numeric: bool = False):
     real_points, real_s, real_curvature_and_torsion, nodes, dummies, tangent_start, tangent_end, real_quality = example_func()
 
     cbs_variables, axis, ls, nodes, dummy_indices = construct_smart_cbs(
@@ -240,13 +236,12 @@ def run_example_to_compare_cbs_with_real_curve(example_func, save_file_name: str
         refinement_iterations_n=REFINEMENT_ITERATIONS_N,
     )
 
-    curvature, torsion = get_cbs_curvature_and_torsion(cbs_variables, axis, ls, SUBSEGMENTS_N)
-    curvature_mag = np.array([np.linalg.norm(k) for k in curvature])
-    torsion_mag = np.array([np.linalg.norm(k) for k in torsion])
+    curvature, torsion = get_cbs_curvature_and_numeric_torsion(cbs_variables, axis, ls, SUBSEGMENTS_N) \
+        if numeric else get_cbs_curvature_and_torsion(cbs_variables, ls, SUBSEGMENTS_N)
 
     ss = get_cbs_s(cbs_variables, ls, SUBSEGMENTS_N)
 
-    quality = get_cbs_darbu_integral(ss, curvature_mag, torsion_mag)
+    quality = get_cbs_darbu_integral(ss, curvature, torsion)
 
     real_length = real_s[-1]
     cbs_length = ss[-1]
@@ -285,6 +280,7 @@ Our curve L: {cbs_length}; quality: {quality:.6f}"
     plot_curvature_and_torsion(
         ax_curvature_normalized_s, ax_torsion_normalized_s, ax_darbu_normalized_s, cbs_variables, axis, ls,
         ADDITIONAL_DUMMIES_PER_SEGMENT, dummies, color='#ff5f70aa', subsegments_n=SUBSEGMENTS_N,
+        numeric=numeric
     )
 
     ax_points.plot3D(real_points[:, 0], real_points[:, 1], real_points[:, 2], color='#008080aa')
@@ -302,7 +298,7 @@ Our curve L: {cbs_length}; quality: {quality:.6f}"
 
     plt.show()
 
-def run_example_to_compare_cbs_with_library_curve(example_func, save_file_name: str | None = None):
+def run_example_to_compare_cbs_with_library_curve(example_func, save_file_name: str | None = None, numeric: bool = False):
     wall_distance, points, dummies, tangent_start, tangent_finish = example_func()
 
     cbs_variables, axis, ls, nodes, dummy_indices = construct_smart_cbs(
@@ -311,13 +307,12 @@ def run_example_to_compare_cbs_with_library_curve(example_func, save_file_name: 
         refinement_iterations_n=REFINEMENT_ITERATIONS_N,
     )
 
-    curvature, torsion = get_cbs_curvature_and_torsion(cbs_variables, axis, ls, SUBSEGMENTS_N)
-    curvature_mag = np.array([np.linalg.norm(k) for k in curvature])
-    torsion_mag = np.array([np.linalg.norm(k) for k in torsion])
+    curvature, torsion = get_cbs_curvature_and_numeric_torsion(cbs_variables, axis, ls, SUBSEGMENTS_N) \
+        if numeric else get_cbs_curvature_and_torsion(cbs_variables, ls, SUBSEGMENTS_N)
 
     ss = get_cbs_s(cbs_variables, ls, SUBSEGMENTS_N)
 
-    quality = get_cbs_darbu_integral(ss, curvature_mag, torsion_mag)
+    quality = get_cbs_darbu_integral(ss, curvature, torsion)
 
     cbs_length = ss[-1]
 
@@ -380,6 +375,7 @@ def run_example_to_compare_cbs_with_library_curve(example_func, save_file_name: 
     plot_curvature_and_torsion(
         ax_curvature_normalized_s, ax_torsion_normalized_s, ax_darbu_normalized_s, cbs_variables, axis, ls,
         ADDITIONAL_DUMMIES_PER_SEGMENT, dummies, color='#ff5f70aa', subsegments_n=SUBSEGMENTS_N,
+        numeric=numeric,
     )
 
     if file_path:
