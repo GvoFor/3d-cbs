@@ -1,7 +1,7 @@
 import numpy as np
 
-from backend import construct_smart_cbs, get_cbs_curvature_and_torsion, get_cbs_s, get_cbs_darbu_integral, \
-    get_cbs_curvature_and_numeric_torsion
+from backend import construct_smart_cbs, get_cbs_curvature_and_torsion, get_cbs_s, get_cbs_di, \
+    get_cbs_curvature_and_numeric_torsion, get_cbs_eod, get_cbs_cvi
 from frontend import plot_3d_cbs, plot_curvature_and_torsion, plot_yz_plane
 
 import matplotlib
@@ -27,7 +27,8 @@ SUBSEGMENTS_N = 25
 def example(
     phi0, phi1, curve_d_phi, input_nodes_d_phi,
     curve_r, curve_k_and_t, curve_s,
-    quality, is_loop=False, tangent_start=None, tangent_end=None,
+    eod, cvi, di,
+    is_loop=False, tangent_start=None, tangent_end=None,
 ):
     phis = np.arange(phi0, phi1 + curve_d_phi / 2, curve_d_phi)
     sign = -1 if is_loop else 1
@@ -49,12 +50,14 @@ def example(
     dummies = np.zeros(len(nodes))
 
     return points, s, curvature_and_torsion, \
-        nodes, dummies, tangent_start, tangent_end, quality
+        nodes, dummies, tangent_start, tangent_end, \
+        eod, cvi, di,
 
 def analytical_example(
     phi0, phi1, curve_d_phi, input_nodes_d_phi,
     curve_r, curve_v, curve_k_and_t, curve_s,
-    quality, is_loop=False, tangent_start=None, tangent_end=None,
+    eod, cvi, di,
+    is_loop=False, tangent_start=None, tangent_end=None,
 ):
     if not is_loop:
         tangent_start = np.array(curve_v(phi0)) if tangent_start is None else tangent_start
@@ -63,7 +66,8 @@ def analytical_example(
     return example(
         phi0, phi1, curve_d_phi, input_nodes_d_phi,
         curve_r, curve_k_and_t, curve_s,
-        quality, is_loop=False, tangent_start=tangent_start, tangent_end=tangent_end,
+        eod, cvi, di,
+        is_loop=False, tangent_start=tangent_start, tangent_end=tangent_end,
     )
 
 def nonanalytical_example(
@@ -95,12 +99,15 @@ def nonanalytical_example(
     ks = np.array([k for (k,_) in ks_and_ts])
     ts = np.array([t for (_,t) in ks_and_ts])
 
-    quality = np.trapezoid((ks**2 + ts**2) * vs, dx=integration_d_phi)
+    eod = np.trapezoid(ks**2 * vs, dx=integration_d_phi)
+    cvi = np.trapezoid((ks * ts) ** 2 * vs + np.gradient(ks, phis) ** 2 / vs, dx=integration_d_phi)
+    di = np.trapezoid((ks**2 + ts**2) * vs, dx=integration_d_phi)
 
     return example(
         phi0, phi1, curve_d_phi, input_nodes_d_phi,
         curve_r, curve_k_and_t, curve_s,
-        quality, is_loop=is_loop, tangent_start=tangent_start, tangent_end=tangent_end,
+        eod, cvi, di,
+        is_loop=is_loop, tangent_start=tangent_start, tangent_end=tangent_end,
     )
 
 # Examples to compare cbs with real curves
@@ -127,11 +134,15 @@ def example_helix(r: float, h: float, segments_n: int):
     def curve_s(phi):
         return (phi - phi0) * rh
 
-    quality = (phi1 - phi0) / rh
+    l = phi1 - phi0
+    eod = l * r ** 2 / rh ** 3
+    cvi = l * r ** 2 * h ** 2 / rh ** 7
+    di = l / rh
 
     return analytical_example(
         phi0, phi1, curve_d_phi, input_nodes_d_phi,
-        curve_r, curve_v, curve_k_and_t, curve_s, quality,
+        curve_r, curve_v, curve_k_and_t, curve_s,
+        eod, cvi, di,
     )
 
 def example_logarithmic(segments_n: int):
@@ -157,11 +168,14 @@ def example_logarithmic(segments_n: int):
     def curve_s(phi):
         return (3**0.5) * (np.exp(phi) - np.exp(phi0))
 
-    quality = (np.exp(-phi0) - np.exp(-phi1)) / 3**0.5
+    eod = 2 / 3**0.5 / 3 * (np.exp(-phi0) - np.exp(-phi1))
+    cvi = 16 / 3**0.5 / 81 * (np.exp(-3*phi0) - np.exp(-3*phi1))
+    di = (np.exp(-phi0) - np.exp(-phi1)) / 3**0.5
 
     return analytical_example(
         phi0, phi1, curve_d_phi, input_nodes_d_phi,
-        curve_r, curve_v, curve_k_and_t, curve_s, quality,
+        curve_r, curve_v, curve_k_and_t, curve_s,
+        eod, cvi, di,
     )
 
 def example_pancake(a: float, b: float, segments_n: int):
@@ -228,7 +242,8 @@ def example_curve_between_walls(
     return finish_point[0], points, dummies, tangent_start, tangent_finish
 
 def run_example_to_compare_cbs_with_real_curve(example_func, save_file_name: str | None = None, numeric: bool = False):
-    real_points, real_s, real_curvature_and_torsion, nodes, dummies, tangent_start, tangent_end, real_quality = example_func()
+    real_points, real_s, real_curvature_and_torsion, nodes, dummies, tangent_start, tangent_end, \
+        real_eod, real_cvi, real_di = example_func()
 
     cbs_variables, axis, ls, nodes, dummy_indices = construct_smart_cbs(
         nodes, dummies, tangent_start, tangent_end,
@@ -241,14 +256,16 @@ def run_example_to_compare_cbs_with_real_curve(example_func, save_file_name: str
 
     ss = get_cbs_s(cbs_variables, ls, SUBSEGMENTS_N)
 
-    quality = get_cbs_darbu_integral(ss, curvature, torsion)
+    eod = get_cbs_eod(ss, curvature)
+    cvi = get_cbs_cvi(ss, curvature, torsion)
+    di = get_cbs_di(ss, curvature, torsion)
 
     real_length = real_s[-1]
     cbs_length = ss[-1]
 
     example_info = f"\
-Real curve L: {real_length}; quality: {real_quality:.6f}\n\
-Our curve L: {cbs_length}; quality: {quality:.6f}"
+Real curve L: {real_length}; EoD: {real_eod:.6f}; CVI: {real_cvi:.6f}; DI: {real_di:.6f}\n\
+Our curve L: {cbs_length}; EoD: {eod:.6f}; CVI: {cvi:.6f}; DI: {di:.6f}"
     print(example_info)
 
     file_path = (example_save_folder / save_file_name) if save_file_name else None
@@ -312,11 +329,13 @@ def run_example_to_compare_cbs_with_library_curve(example_func, save_file_name: 
 
     ss = get_cbs_s(cbs_variables, ls, SUBSEGMENTS_N)
 
-    quality = get_cbs_darbu_integral(ss, curvature, torsion)
+    eod = get_cbs_eod(ss, curvature)
+    cvi = get_cbs_cvi(ss, curvature, torsion)
+    di = get_cbs_di(ss, curvature, torsion)
 
     cbs_length = ss[-1]
 
-    example_info = f"Our curve L: {cbs_length}; quality: {quality:.6f}"
+    example_info = f"Our curve L: {cbs_length}; EoD: {eod:.6f}; CVI: {cvi:.6f}; DI: {di:.6f}"
     print(example_info)
 
     file_path = (example_save_folder / save_file_name) if save_file_name else None
@@ -385,6 +404,12 @@ def run_example_to_compare_cbs_with_library_curve(example_func, save_file_name: 
 
 
 if __name__ == '__main__':
+
+
+    ADDITIONAL_DUMMIES_PER_SEGMENT = [10]
+    REFINEMENT_ITERATIONS_N = 1
+    run_example_to_compare_cbs_with_real_curve(lambda: example_knot(segments_n=72))
+
     # === Helix curve ===
     # ADDITIONAL_DUMMIES_PER_SEGMENT = []
     # run_example_to_compare_cbs_with_real_curve(lambda: example_helix(r=1, h=1, segments_n=4), save_file_name="helix_1_part_1")
