@@ -241,7 +241,14 @@ def example_curve_between_walls(
     tangent_finish = np.array(finish_dir) / np.linalg.norm(finish_dir)
     return finish_point[0], points, dummies, tangent_start, tangent_finish
 
-def run_example_to_compare_cbs_with_real_curve(example_func, save_file_name: str | None = None, numeric: bool = False):
+def run_example_to_compare_cbs_with_real_curve(
+        example_func,
+        save_file_name: str = None,
+        numeric: bool = False,
+        plot_points: bool = False,
+        plot_metrics: bool = False,
+        show_plot: bool = False,
+):
     real_points, real_s, real_curvature_and_torsion, nodes, dummies, tangent_start, tangent_end, \
         real_eod, real_cvi, real_di = example_func()
 
@@ -273,49 +280,80 @@ Our curve L: {cbs_length}; EoD: {eod:.6f}; CVI: {cvi:.6f}; DI: {di:.6f}"
         with open(f"{file_path}.txt", "w") as file:
             file.write(example_info)
 
-    fig = plt.figure(figsize=(12, 6))
+    if plot_points:
+        fig_points = plt.figure(figsize=(8, 8))
+        ax_points = fig_points.add_subplot(projection="3d")
+        ax_points.set_xlabel("X")
+        ax_points.set_ylabel("Y")
+        ax_points.set_zlabel("Z")
 
-    gs = GridSpec(3, 2, figure=fig, right=0.99, left=0.01, top=0.95, bottom=0.1, hspace=0.2)
+        plot_3d_cbs(
+            ax_points, nodes, dummy_indices, cbs_variables, axis, ls, color='coral', subsegments_n=SUBSEGMENTS_N,
+        )
 
-    ax_points = fig.add_subplot(gs[:, 0], projection="3d")
-    ax_points.set_xlabel("X")
-    ax_points.set_ylabel("Y")
-    ax_points.set_zlabel("Z")
-    ax_curvature_normalized_s = fig.add_subplot(gs[0, 1])
-    ax_curvature_normalized_s.set_xlabel("s / L")
-    ax_curvature_normalized_s.set_ylabel("K")
-    ax_torsion_normalized_s = fig.add_subplot(gs[1, 1])
-    ax_torsion_normalized_s.set_xlabel("s / L")
-    ax_torsion_normalized_s.set_ylabel("T")
-    ax_darbu_normalized_s = fig.add_subplot(gs[2, 1])
-    ax_darbu_normalized_s.set_xlabel("s / L")
-    ax_darbu_normalized_s.set_ylabel("Omega")
+        ax_points.plot3D(real_points[:, 0], real_points[:, 1], real_points[:, 2], color='#008080aa')
 
-    plot_3d_cbs(
-        ax_points, nodes, dummy_indices, cbs_variables, axis, ls, color='coral', subsegments_n=SUBSEGMENTS_N,
-    )
-    plot_curvature_and_torsion(
-        ax_curvature_normalized_s, ax_torsion_normalized_s, ax_darbu_normalized_s, cbs_variables, axis, ls,
-        ADDITIONAL_DUMMIES_PER_SEGMENT, dummies, color='#ff5f70aa', subsegments_n=SUBSEGMENTS_N,
-        numeric=numeric
-    )
+        if file_path:
+            fig_points.savefig(f"{file_path}_points.png")
 
-    ax_points.plot3D(real_points[:, 0], real_points[:, 1], real_points[:, 2], color='#008080aa')
+    if plot_metrics:
+        fig_metrics = plt.figure(figsize=(14, 8))
+        gs = GridSpec(2, 3, figure=fig_metrics, right=0.99, left=0.05, top=0.99, bottom=0.075, hspace=0.15, wspace=0.25)
+        ax_curvature = fig_metrics.add_subplot(gs[0, 0])
+        ax_curvature.set_xlabel("$s\\quad/\\quadL$")
+        ax_curvature.set_ylabel("$K$")
+        ax_torsion = fig_metrics.add_subplot(gs[0, 1])
+        ax_torsion.set_xlabel("$s\\quad/\\quadL$")
+        ax_torsion.set_ylabel("$T$")
+        ax_darbu = fig_metrics.add_subplot(gs[0, 2])
+        ax_darbu.set_xlabel("$s\\quad/\\quadL$")
+        ax_darbu.set_ylabel("$\\Omega$")
+        ax_curvature_torsion = fig_metrics.add_subplot(gs[1, 0])
+        ax_curvature_torsion.set_xlabel("$s\\quad/\\quadL$")
+        ax_curvature_torsion.set_ylabel("$KT$")
+        ax_curvature_grad = fig_metrics.add_subplot(gs[1, 1])
+        ax_curvature_grad.set_xlabel("$s\\quad/\\quadL$")
+        ax_curvature_grad.set_ylabel("$\\frac{dK}{ds}$")
+        ax_force = fig_metrics.add_subplot(gs[1, 2])
+        ax_force.set_xlabel("$s\\quad/\\quadL$")
+        ax_force.set_ylabel("$\\sqrt{(KT)^2 + (\\frac{dK}{ds})^2}$")
 
-    real_curvature = np.array([k for (k, _) in real_curvature_and_torsion])
-    real_torsion = np.array([t for (_, t) in real_curvature_and_torsion])
-    real_normalized_s = real_s / real_s[-1]
+        plot_curvature_and_torsion(
+            ax_curvature, ax_torsion, ax_darbu, ax_curvature_torsion, ax_curvature_grad, ax_force,
+            cbs_variables, axis, ls,
+            ADDITIONAL_DUMMIES_PER_SEGMENT, dummies, color='#ff5f70aa', subsegments_n=SUBSEGMENTS_N,
+            numeric=numeric
+        )
 
-    ax_curvature_normalized_s.plot(real_normalized_s, real_curvature, color='#008080aa')
-    ax_torsion_normalized_s.plot(real_normalized_s, real_torsion, color='#008080aa')
-    ax_darbu_normalized_s.plot(real_normalized_s, np.sqrt(real_curvature**2 + real_torsion**2), color='#008080aa')
+        real_curvature = np.array([k for (k, _) in real_curvature_and_torsion])
+        real_torsion = np.array([t for (_, t) in real_curvature_and_torsion])
+        real_darbu = np.sqrt(real_curvature**2 + real_torsion**2)
+        real_curvature_torsion = real_curvature * real_torsion
+        real_curvature_grad = np.gradient(real_curvature, real_s)
+        real_force = np.sqrt(real_curvature_torsion**2 + real_curvature_grad ** 2)
+        real_normalized_s = real_s / real_s[-1]
 
-    if file_path:
-        plt.savefig(f"{file_path}.png")
+        ax_curvature.plot(real_normalized_s, real_curvature, color='#008080aa')
+        ax_torsion.plot(real_normalized_s, real_torsion, color='#008080aa')
+        ax_darbu.plot(real_normalized_s, real_darbu, color='#008080aa')
+        ax_curvature_torsion.plot(real_normalized_s, real_curvature_torsion, color='#008080aa')
+        ax_curvature_grad.plot(real_normalized_s, real_curvature_grad, color='#008080aa')
+        ax_force.plot(real_normalized_s, real_force, color='#008080aa')
 
-    plt.show()
+        if file_path:
+            fig_metrics.savefig(f"{file_path}_metrics.png")
 
-def run_example_to_compare_cbs_with_library_curve(example_func, save_file_name: str | None = None, numeric: bool = False):
+    if show_plot:
+        plt.show()
+
+def run_example_to_compare_cbs_with_library_curve(
+        example_func,
+        save_file_name: str = None,
+        numeric: bool = False,
+        plot_points: bool = False,
+        plot_metrics: bool = False,
+        show_plot: bool = False,
+):
     wall_distance, points, dummies, tangent_start, tangent_finish = example_func()
 
     cbs_variables, axis, ls, nodes, dummy_indices = construct_smart_cbs(
@@ -345,71 +383,81 @@ def run_example_to_compare_cbs_with_library_curve(example_func, save_file_name: 
         with open(f"{file_path}.txt", "w") as file:
             file.write(example_info)
 
-    fig = plt.figure(figsize=(12, 6))
+    if plot_points:
+        fig_points = plt.figure(figsize=(8, 8))
+        ax_points = fig_points.add_subplot(projection="3d")
+        ax_points.set_xlabel("X")
+        ax_points.set_ylabel("Y")
+        ax_points.set_zlabel("Z")
 
-    gs = GridSpec(3, 2, figure=fig, right=0.99, left=0.01, top=0.95, bottom=0.1, hspace=0.2)
+        plot_3d_cbs(
+            ax_points, nodes, dummy_indices, cbs_variables, axis, ls, color='coral', subsegments_n=SUBSEGMENTS_N,
+        )
 
-    ax_points = fig.add_subplot(gs[:, 0], projection="3d")
-    ax_points.set_xlabel("X")
-    ax_points.set_ylabel("Y")
-    ax_points.set_zlabel("Z")
-    ax_curvature_normalized_s = fig.add_subplot(gs[0, 1])
-    ax_curvature_normalized_s.set_xlabel("s / L")
-    ax_curvature_normalized_s.set_ylabel("K")
-    ax_torsion_normalized_s = fig.add_subplot(gs[1, 1])
-    ax_torsion_normalized_s.set_xlabel("s / L")
-    ax_torsion_normalized_s.set_ylabel("T")
-    ax_darbu_normalized_s = fig.add_subplot(gs[2, 1])
-    ax_darbu_normalized_s.set_xlabel("s / L")
-    ax_darbu_normalized_s.set_ylabel("Omega")
+        # Plot guiding walls
+        y_range = (min(nodes[:, 1]), max(nodes[:, 1]))
+        z_range = (min(nodes[:, 2]), max(nodes[:, 2]))
+        padding = 0.1 * max(y_range[1] - y_range[0], z_range[1] - z_range[0])
+        y_range = (y_range[0] - padding, y_range[1] + padding)
+        z_range = (z_range[0] - padding, z_range[1] + padding)
+        plot_yz_plane(ax_points, 0, y_range, z_range)
+        plot_yz_plane(ax_points, wall_distance, y_range, z_range)
 
-    # Plot guiding walls
-    y_range = (min(nodes[:, 1]), max(nodes[:, 1]))
-    z_range = (min(nodes[:, 2]), max(nodes[:, 2]))
-    padding = 0.1 * max(y_range[1] - y_range[0], z_range[1] - z_range[0])
-    y_range = (y_range[0] - padding, y_range[1] + padding)
-    z_range = (z_range[0] - padding, z_range[1] + padding)
-    plot_yz_plane(ax_points, 0, y_range, z_range)
-    plot_yz_plane(ax_points, wall_distance, y_range, z_range)
+        # Plot start/finish directions
+        start_dir = 3 * padding * tangent_start
+        ax_points.quiver(
+            nodes[0, 0], nodes[0, 1], nodes[0, 2],
+            start_dir[0], start_dir[1], start_dir[2],
+            color='#5faa70aa', arrow_length_ratio=0.1,
+        )
 
-    # Plot start/finish directions
-    start_dir = 3 * padding * tangent_start
-    ax_points.quiver(
-        nodes[0,0], nodes[0,1], nodes[0,2],
-        start_dir[0], start_dir[1], start_dir[2],
-        color='#5faa70aa', arrow_length_ratio=0.1,
-    )
+        finish_dir = 3 * padding * tangent_finish
+        ax_points.quiver(
+            nodes[-1, 0], nodes[-1, 1], nodes[-1, 2],
+            finish_dir[0], finish_dir[1], finish_dir[2],
+            color='#5faa70aa', arrow_length_ratio=0.1,
+        )
 
-    finish_dir = 3 * padding * tangent_finish
-    ax_points.quiver(
-        nodes[-1, 0], nodes[-1, 1], nodes[-1, 2],
-        finish_dir[0], finish_dir[1], finish_dir[2],
-        color='#5faa70aa', arrow_length_ratio=0.1,
-    )
+        if file_path:
+            fig_points.savefig(f"{file_path}_points.png")
 
-    # Plot CBS
-    plot_3d_cbs(
-        ax_points, nodes, dummy_indices, cbs_variables, axis, ls, color='coral', subsegments_n=SUBSEGMENTS_N,
-    )
-    plot_curvature_and_torsion(
-        ax_curvature_normalized_s, ax_torsion_normalized_s, ax_darbu_normalized_s, cbs_variables, axis, ls,
-        ADDITIONAL_DUMMIES_PER_SEGMENT, dummies, color='#ff5f70aa', subsegments_n=SUBSEGMENTS_N,
-        numeric=numeric,
-    )
+    if plot_metrics:
+        fig_metrics = plt.figure(figsize=(14, 8))
+        gs = GridSpec(2, 3, figure=fig_metrics, right=0.99, left=0.075, top=0.975, bottom=0.075, hspace=0.15, wspace=0.25)
+        ax_curvature = fig_metrics.add_subplot(gs[0, 0])
+        ax_curvature.set_xlabel("$s\\quad/\\quadL$")
+        ax_curvature.set_ylabel("$K$")
+        ax_torsion = fig_metrics.add_subplot(gs[0, 1])
+        ax_torsion.set_xlabel("$s\\quad/\\quadL$")
+        ax_torsion.set_ylabel("$T$")
+        ax_darbu = fig_metrics.add_subplot(gs[0, 2])
+        ax_darbu.set_xlabel("$s\\quad/\\quadL$")
+        ax_darbu.set_ylabel("$\\Omega$")
+        ax_curvature_torsion = fig_metrics.add_subplot(gs[1, 0])
+        ax_curvature_torsion.set_xlabel("$s\\quad/\\quadL$")
+        ax_curvature_torsion.set_ylabel("$KT$")
+        ax_curvature_grad = fig_metrics.add_subplot(gs[1, 1])
+        ax_curvature_grad.set_xlabel("$s\\quad/\\quadL$")
+        ax_curvature_grad.set_ylabel("$\\frac{dK}{ds}$")
+        ax_force = fig_metrics.add_subplot(gs[1, 2])
+        ax_force.set_xlabel("$s\\quad/\\quadL$")
+        ax_force.set_ylabel("$\\sqrt{(KT)^2 + (\\frac{dK}{ds})^2}$")
 
-    if file_path:
-        plt.savefig(f"{file_path}.png")
+        plot_curvature_and_torsion(
+            ax_curvature, ax_torsion, ax_darbu, ax_curvature_torsion, ax_curvature_grad, ax_force,
+            cbs_variables, axis, ls,
+            ADDITIONAL_DUMMIES_PER_SEGMENT, dummies, color='#ff5f70aa', subsegments_n=SUBSEGMENTS_N,
+            numeric=numeric
+        )
 
-    plt.show()
+        if file_path:
+            fig_metrics.savefig(f"{file_path}_metrics.png")
+
+    if show_plot:
+        plt.show()
 
 
 if __name__ == '__main__':
-
-
-    ADDITIONAL_DUMMIES_PER_SEGMENT = [10]
-    REFINEMENT_ITERATIONS_N = 1
-    run_example_to_compare_cbs_with_real_curve(lambda: example_knot(segments_n=72))
-
     # === Helix curve ===
     # ADDITIONAL_DUMMIES_PER_SEGMENT = []
     # run_example_to_compare_cbs_with_real_curve(lambda: example_helix(r=1, h=1, segments_n=4), save_file_name="helix_1_part_1")

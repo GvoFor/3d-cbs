@@ -25,9 +25,12 @@ def plot_3d_cbs(
     ax_points.scatter3D(nodes[:, 0], nodes[:, 1], nodes[:, 2], color=node_colors)
 
 def plot_curvature_and_torsion(
-    ax_curvature_normalized_s: Axes,
-    ax_torsion_normalized_s: Axes,
-    ax_darbu_normalized_s: Axes,
+    ax_curvature: Axes,
+    ax_torsion: Axes,
+    ax_darbu: Axes,
+    ax_curvature_torsion: Axes,
+    ax_curvature_grad: Axes,
+    ax_force: Axes,
     cbs_variables: np.ndarray,
     axis: np.ndarray,
     ls: np.ndarray,
@@ -41,6 +44,9 @@ def plot_curvature_and_torsion(
     curvature, torsion = get_cbs_curvature_and_numeric_torsion(cbs_variables, axis, ls, subsegments_n) \
         if numeric else get_cbs_curvature_and_torsion(cbs_variables, ls, subsegments_n)
     darbu = (curvature**2 + torsion**2) ** 0.5
+    curvature_torsion = curvature * torsion
+    curvature_grad = np.gradient(curvature, ss)
+    force = (curvature_torsion ** 2 + curvature_grad ** 2) ** 0.5
 
     node_ss_colors = ['#cc0000aa' if di else '#223322aa' for di in initial_dummy_indices]
     skip_n = int(np.prod([d + 1 for d in dummies_per_segment])) * subsegments_n
@@ -49,14 +55,24 @@ def plot_curvature_and_torsion(
     ss_normalized = ss / cbs_length
     node_ss_normalized = ss_normalized[::skip_n]
 
-    ax_curvature_normalized_s.plot(ss_normalized, curvature, color=color)
-    ax_curvature_normalized_s.vlines(node_ss_normalized, ymin=np.min(curvature), ymax=np.max(curvature), colors=node_ss_colors, linestyles='dashed')
+    ax_curvature.plot(ss_normalized, curvature, color=color)
+    ax_curvature.vlines(node_ss_normalized, ymin=np.min(curvature), ymax=np.max(curvature), colors=node_ss_colors, linestyles='dashed')
 
-    ax_torsion_normalized_s.plot(ss_normalized, torsion, color=color)
-    ax_torsion_normalized_s.vlines(node_ss_normalized, ymin=np.min(torsion), ymax=np.max(torsion), colors=node_ss_colors, linestyles='dashed')
+    ax_torsion.plot(ss_normalized, torsion, color=color)
+    ax_torsion.vlines(node_ss_normalized, ymin=np.min(torsion), ymax=np.max(torsion), colors=node_ss_colors, linestyles='dashed')
 
-    ax_darbu_normalized_s.plot(ss_normalized, darbu, color=color)
-    ax_darbu_normalized_s.vlines(node_ss_normalized, ymin=np.min(darbu), ymax=np.max(darbu), colors=node_ss_colors, linestyles='dashed')
+    ax_darbu.plot(ss_normalized, darbu, color=color)
+    ax_darbu.vlines(node_ss_normalized, ymin=np.min(darbu), ymax=np.max(darbu), colors=node_ss_colors, linestyles='dashed')
+
+    ax_curvature_torsion.plot(ss_normalized, curvature_torsion, color=color)
+    ax_curvature_torsion.vlines(node_ss_normalized, ymin=np.min(curvature_torsion), ymax=np.max(curvature_torsion), colors=node_ss_colors, linestyles='dashed')
+
+    ax_curvature_grad.plot(ss_normalized, curvature_grad, color=color)
+    ax_curvature_grad.vlines(node_ss_normalized, ymin=np.min(curvature_grad), ymax=np.max(curvature_grad), colors=node_ss_colors, linestyles='dashed')
+
+    ax_force.plot(ss_normalized, force, color=color)
+    ax_force.vlines(node_ss_normalized, ymin=np.min(force), ymax=np.max(force), colors=node_ss_colors, linestyles='dashed')
+
 
 def plot_yz_plane(
     ax: Axes3D,
