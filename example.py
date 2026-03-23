@@ -2,7 +2,7 @@ import numpy as np
 
 from backend import construct_smart_cbs, get_cbs_curvature_and_torsion, get_cbs_s, get_cbs_di, \
     get_cbs_curvature_and_numeric_torsion, get_cbs_eod, get_cbs_cvi
-from frontend import plot_3d_cbs, plot_curvature_and_torsion, plot_yz_plane
+from frontend import plot_3d_cbs, plot_cbs_metrics, plot_yz_plane
 
 import matplotlib
 matplotlib.use('tkagg')
@@ -183,7 +183,7 @@ def example_pancake(a: float, b: float, segments_n: int):
     phi1 = np.pi * 2
     curve_d_phi = (phi1 - phi0) / 360
     input_nodes_d_phi = (phi1 - phi0) / segments_n
-    integration_d_phi = 0.01
+    integration_d_phi = 0.001
 
     def curve_r(phi):
         return [a * np.cos(phi), a * np.sin(phi), b * np.sin(2*phi)]
@@ -247,6 +247,7 @@ def run_example_to_compare_cbs_with_real_curve(
         numeric: bool = False,
         plot_points: bool = False,
         plot_metrics: bool = False,
+        plot_both: bool = False,
         show_plot: bool = False,
 ):
     real_points, real_s, real_curvature_and_torsion, nodes, dummies, tangent_start, tangent_end, \
@@ -318,11 +319,10 @@ Our curve L: {cbs_length}; EoD: {eod:.6f}; CVI: {cvi:.6f}; DI: {di:.6f}"
         ax_force.set_xlabel("$s\\quad/\\quadL$")
         ax_force.set_ylabel("$\\sqrt{(KT)^2 + (\\frac{dK}{ds})^2}$")
 
-        plot_curvature_and_torsion(
-            ax_curvature, ax_torsion, ax_darbu, ax_curvature_torsion, ax_curvature_grad, ax_force,
-            cbs_variables, axis, ls,
-            ADDITIONAL_DUMMIES_PER_SEGMENT, dummies, color='#ff5f70aa', subsegments_n=SUBSEGMENTS_N,
-            numeric=numeric
+        plot_cbs_metrics(
+            cbs_variables, axis, ls, ADDITIONAL_DUMMIES_PER_SEGMENT, dummies,
+            SUBSEGMENTS_N, '#ff5f70aa', numeric,
+            ax_curvature, ax_force, ax_torsion, ax_darbu, ax_curvature_torsion, ax_curvature_grad,
         )
 
         real_curvature = np.array([k for (k, _) in real_curvature_and_torsion])
@@ -343,15 +343,54 @@ Our curve L: {cbs_length}; EoD: {eod:.6f}; CVI: {cvi:.6f}; DI: {di:.6f}"
         if file_path:
             fig_metrics.savefig(f"{file_path}_metrics.png")
 
+    if plot_both:
+        fig_both = plt.figure(figsize=(16, 8))
+        gs = GridSpec(2, 2, figure=fig_both, right=0.99, left=0.05, top=0.99, bottom=0.075, hspace=0.15, wspace=0.25)
+        ax_points = fig_both.add_subplot(gs[:, 0], projection="3d")
+        ax_points.set_xlabel("X")
+        ax_points.set_ylabel("Y")
+        ax_points.set_zlabel("Z")
+        ax_curvature = fig_both.add_subplot(gs[0, 1])
+        ax_curvature.set_xlabel("$s\\quad/\\quadL$")
+        ax_curvature.set_ylabel("$K$")
+        ax_force = fig_both.add_subplot(gs[1, 1])
+        ax_force.set_xlabel("$s\\quad/\\quadL$")
+        ax_force.set_ylabel("$\\sqrt{(KT)^2 + (\\frac{dK}{ds})^2}$")
+
+        plot_3d_cbs(
+            ax_points, nodes, dummy_indices, cbs_variables, axis, ls, color='coral', subsegments_n=SUBSEGMENTS_N,
+        )
+        ax_points.plot3D(real_points[:, 0], real_points[:, 1], real_points[:, 2], color='#008080aa')
+
+        plot_cbs_metrics(
+            cbs_variables, axis, ls, ADDITIONAL_DUMMIES_PER_SEGMENT, dummies,
+            SUBSEGMENTS_N, '#ff5f70aa', numeric,
+            ax_curvature, ax_force,
+        )
+
+        real_curvature = np.array([k for (k, _) in real_curvature_and_torsion])
+        real_torsion = np.array([t for (_, t) in real_curvature_and_torsion])
+        real_curvature_torsion = real_curvature * real_torsion
+        real_curvature_grad = np.gradient(real_curvature, real_s)
+        real_force = np.sqrt(real_curvature_torsion**2 + real_curvature_grad ** 2)
+        real_normalized_s = real_s / real_s[-1]
+
+        ax_curvature.plot(real_normalized_s, real_curvature, color='#008080aa')
+        ax_force.plot(real_normalized_s, real_force, color='#008080aa')
+
+        if file_path:
+            fig_both.savefig(f"{file_path}_both.png")
+
     if show_plot:
         plt.show()
 
-def run_example_to_compare_cbs_with_library_curve(
+def run_example(
         example_func,
         save_file_name: str = None,
         numeric: bool = False,
         plot_points: bool = False,
         plot_metrics: bool = False,
+        plot_both: bool = False,
         show_plot: bool = False,
 ):
     wall_distance, points, dummies, tangent_start, tangent_finish = example_func()
@@ -443,15 +482,65 @@ def run_example_to_compare_cbs_with_library_curve(
         ax_force.set_xlabel("$s\\quad/\\quadL$")
         ax_force.set_ylabel("$\\sqrt{(KT)^2 + (\\frac{dK}{ds})^2}$")
 
-        plot_curvature_and_torsion(
-            ax_curvature, ax_torsion, ax_darbu, ax_curvature_torsion, ax_curvature_grad, ax_force,
-            cbs_variables, axis, ls,
-            ADDITIONAL_DUMMIES_PER_SEGMENT, dummies, color='#ff5f70aa', subsegments_n=SUBSEGMENTS_N,
-            numeric=numeric
+        plot_cbs_metrics(
+            cbs_variables, axis, ls, ADDITIONAL_DUMMIES_PER_SEGMENT, dummies,
+            SUBSEGMENTS_N, '#ff5f70aa', numeric,
+            ax_curvature, ax_force, ax_torsion, ax_darbu, ax_curvature_torsion, ax_curvature_grad,
         )
 
         if file_path:
             fig_metrics.savefig(f"{file_path}_metrics.png")
+
+    if plot_both:
+        fig_both = plt.figure(figsize=(16, 8))
+        gs = GridSpec(2, 2, figure=fig_both, right=0.99, left=0.05, top=0.975, bottom=0.075, hspace=0.15, wspace=0.25)
+        ax_points = fig_both.add_subplot(gs[:, 0], projection="3d")
+        ax_points.set_xlabel("X")
+        ax_points.set_ylabel("Y")
+        ax_points.set_zlabel("Z")
+        ax_curvature = fig_both.add_subplot(gs[0, 1])
+        ax_curvature.set_xlabel("$s\\quad/\\quadL$")
+        ax_curvature.set_ylabel("$K$")
+        ax_force = fig_both.add_subplot(gs[1, 1])
+        ax_force.set_xlabel("$s\\quad/\\quadL$")
+        ax_force.set_ylabel("$\\sqrt{(KT)^2 + (\\frac{dK}{ds})^2}$")
+
+        plot_3d_cbs(
+            ax_points, nodes, dummy_indices, cbs_variables, axis, ls, color='coral', subsegments_n=SUBSEGMENTS_N,
+        )
+
+        plot_cbs_metrics(
+            cbs_variables, axis, ls, ADDITIONAL_DUMMIES_PER_SEGMENT, dummies,
+            SUBSEGMENTS_N, '#ff5f70aa', numeric,
+            ax_curvature, ax_force,
+        )
+
+        # Plot guiding walls
+        y_range = (min(nodes[:, 1]), max(nodes[:, 1]))
+        z_range = (min(nodes[:, 2]), max(nodes[:, 2]))
+        padding = 0.1 * max(y_range[1] - y_range[0], z_range[1] - z_range[0])
+        y_range = (y_range[0] - padding, y_range[1] + padding)
+        z_range = (z_range[0] - padding, z_range[1] + padding)
+        plot_yz_plane(ax_points, 0, y_range, z_range)
+        plot_yz_plane(ax_points, wall_distance, y_range, z_range)
+
+        # Plot start/finish directions
+        start_dir = 3 * padding * tangent_start
+        ax_points.quiver(
+            nodes[0, 0], nodes[0, 1], nodes[0, 2],
+            start_dir[0], start_dir[1], start_dir[2],
+            color='#5faa70aa', arrow_length_ratio=0.1,
+        )
+
+        finish_dir = 3 * padding * tangent_finish
+        ax_points.quiver(
+            nodes[-1, 0], nodes[-1, 1], nodes[-1, 2],
+            finish_dir[0], finish_dir[1], finish_dir[2],
+            color='#5faa70aa', arrow_length_ratio=0.1,
+        )
+
+        if file_path:
+            fig_both.savefig(f"{file_path}_both.png")
 
     if show_plot:
         plt.show()
@@ -460,61 +549,221 @@ def run_example_to_compare_cbs_with_library_curve(
 if __name__ == '__main__':
     # === Helix curve ===
     # ADDITIONAL_DUMMIES_PER_SEGMENT = []
-    # run_example_to_compare_cbs_with_real_curve(lambda: example_helix(r=1, h=1, segments_n=4), save_file_name="helix_1_part_1")
-    # ADDITIONAL_DUMMIES_PER_SEGMENT = [3,]
-    # run_example_to_compare_cbs_with_real_curve(lambda: example_helix(r=1, h=1, segments_n=4), save_file_name="helix_1_part_2")
-    # ADDITIONAL_DUMMIES_PER_SEGMENT = [3, 4]
-    # run_example_to_compare_cbs_with_real_curve(lambda: example_helix(r=1, h=1, segments_n=4), save_file_name="helix_1_part_3")
-    # ADDITIONAL_DUMMIES_PER_SEGMENT = [3, 4, 2]
-    # run_example_to_compare_cbs_with_real_curve(lambda: example_helix(r=1, h=1, segments_n=4), save_file_name="helix_1_part_4")
-    # run_example_to_compare_cbs_with_real_curve(lambda: example_helix(r=5, h=1, segments_n=4), save_file_name="helix_2")
-    # ADDITIONAL_DUMMIES_PER_SEGMENT = [3, 4]
-    # run_example_to_compare_cbs_with_real_curve(lambda: example_helix(r=1, h=5, segments_n=4), save_file_name="helix_3")
-
+    # run_example_to_compare_cbs_with_real_curve(
+    #     lambda: example_helix(r=1, h=1, segments_n=4),
+    #     plot_points=True, plot_metrics=True, show_plot=False, save_file_name="helix_1_0",
+    # )
+    #
+    # ADDITIONAL_DUMMIES_PER_SEGMENT = [5]
+    # run_example_to_compare_cbs_with_real_curve(
+    #     lambda: example_helix(r=1, h=1, segments_n=4),
+    #     plot_points=True, plot_metrics=True, show_plot=False, save_file_name="helix_1_5",
+    # )
+    #
+    # ADDITIONAL_DUMMIES_PER_SEGMENT = [8]
+    # run_example_to_compare_cbs_with_real_curve(
+    #     lambda: example_helix(r=1, h=1, segments_n=4),
+    #     plot_points=True, plot_metrics=True, show_plot=False, save_file_name="helix_1_8",
+    # )
+    #
+    # ADDITIONAL_DUMMIES_PER_SEGMENT = [14]
+    # run_example_to_compare_cbs_with_real_curve(
+    #     lambda: example_helix(r=1, h=1, segments_n=4),
+    #     plot_points=True, plot_metrics=True, show_plot=False, save_file_name="helix_1_14",
+    # )
+    #
+    # ADDITIONAL_DUMMIES_PER_SEGMENT = [44]
+    # run_example_to_compare_cbs_with_real_curve(
+    #     lambda: example_helix(r=1, h=1, segments_n=4),
+    #     plot_points=True, plot_metrics=True, show_plot=False, save_file_name="helix_1_44",
+    # )
+    #
+    # ADDITIONAL_DUMMIES_PER_SEGMENT = [89]
+    # run_example_to_compare_cbs_with_real_curve(
+    #     lambda: example_helix(r=1, h=1, segments_n=4),
+    #     plot_points=True, plot_metrics=True, show_plot=False, save_file_name="helix_1_89",
+    # )
+    #
+    # ADDITIONAL_DUMMIES_PER_SEGMENT = [179]
+    # run_example_to_compare_cbs_with_real_curve(
+    #     lambda: example_helix(r=1, h=1, segments_n=4),
+    #     plot_points=True, plot_metrics=True, show_plot=False, save_file_name="helix_1_179",
+    # )
+    # ADDITIONAL_DUMMIES_PER_SEGMENT = [80]
+    # run_example_to_compare_cbs_with_real_curve(
+    #     lambda: example_helix(r=1, h=1, segments_n=5),
+    #     plot_points=True, plot_metrics=True, show_plot=False, save_file_name="helix_1_match",
+    # )
+    # ADDITIONAL_DUMMIES_PER_SEGMENT = [100]
+    # run_example_to_compare_cbs_with_real_curve(
+    #     lambda: example_helix(r=5, h=1, segments_n=4),
+    #     plot_points=True, plot_metrics=True, show_plot=True, save_file_name="helix_2",
+    # )
+    # ADDITIONAL_DUMMIES_PER_SEGMENT = [100]
+    # run_example_to_compare_cbs_with_real_curve(
+    #     lambda: example_helix(r=1, h=5, segments_n=4),
+    #     plot_points=True, plot_metrics=True, show_plot=True, save_file_name="helix_3_5real",
+    # )
+    # ADDITIONAL_DUMMIES_PER_SEGMENT = [70]
+    # run_example_to_compare_cbs_with_real_curve(
+    #     lambda: example_helix(r=1, h=5, segments_n=6),
+    #     plot_points=True, plot_metrics=True, show_plot=True, save_file_name="helix_3_7real",
+    # )
     ## === Logarithmic curve ===
-    # run_example_to_compare_cbs_with_real_curve(lambda: example_logarithmic(segments_n=2), save_file_name="logarithmic_1")
-    # run_example_to_compare_cbs_with_real_curve(lambda: example_logarithmic(segments_n=4), save_file_name="logarithmic_2")
-
+    # ADDITIONAL_DUMMIES_PER_SEGMENT = [100]
+    # run_example_to_compare_cbs_with_real_curve(
+    #     lambda: example_logarithmic(segments_n=2),
+    #     plot_both=True, show_plot=True, save_file_name="logarithmic_3real",
+    # )
+    # ADDITIONAL_DUMMIES_PER_SEGMENT = [50]
+    # run_example_to_compare_cbs_with_real_curve(
+    #     lambda: example_logarithmic(segments_n=4),
+    #     plot_both=True, show_plot=True, save_file_name="logarithmic_5real",
+    # )
     ## === Pancake curve ===
-    # run_example_to_compare_cbs_with_real_curve(lambda: example_pancake(a=1.0, b=1.0, segments_n=8), save_file_name="pancake_1")
-    # run_example_to_compare_cbs_with_real_curve(lambda: example_pancake(a=1.0, b=1.0, segments_n=12), save_file_name="pancake_2")
-    # run_example_to_compare_cbs_with_real_curve(lambda: example_pancake(a=1.0, b=1.0, segments_n=16), save_file_name="pancake_3")
-
+    # ADDITIONAL_DUMMIES_PER_SEGMENT = [50]
+    # run_example_to_compare_cbs_with_real_curve(
+    #     lambda: example_pancake(a=1.0, b=1.0, segments_n=8),
+    #     plot_both=True, show_plot=True, save_file_name="pancake_8real",
+    # )
+    # ADDITIONAL_DUMMIES_PER_SEGMENT = [40]
+    # run_example_to_compare_cbs_with_real_curve(
+    #     lambda: example_pancake(a=1.0, b=1.0, segments_n=12),
+    #     plot_both=True, show_plot=True, save_file_name="pancake_12real",
+    # )
+    # ADDITIONAL_DUMMIES_PER_SEGMENT = [25]
+    # run_example_to_compare_cbs_with_real_curve(
+    #     lambda: example_pancake(a=1.0, b=1.0, segments_n=16),
+    #     plot_both=True, show_plot=True, save_file_name="pancake_16real",
+    # )
+    # ADDITIONAL_DUMMIES_PER_SEGMENT = [20]
+    # run_example_to_compare_cbs_with_real_curve(
+    #     lambda: example_pancake(a=1.0, b=1.0, segments_n=20),
+    #     plot_both=True, show_plot=True, save_file_name="pancake_20real",
+    # )
+    ADDITIONAL_DUMMIES_PER_SEGMENT = [50]
+    REFINEMENT_ITERATIONS_N = 3
+    run_example_to_compare_cbs_with_real_curve(
+        lambda: example_pancake(a=1.0, b=1.0, segments_n=24),
+        plot_both=True, show_plot=True, numeric=True,#save_file_name="pancake_24real",
+    )
     ## === Trefoil knot curve ===
-    # run_example_to_compare_cbs_with_real_curve(lambda: example_knot(segments_n=8), save_file_name="trefoil_1")
-    # run_example_to_compare_cbs_with_real_curve(lambda: example_knot(segments_n=12), save_file_name="trefoil_2")
-    # run_example_to_compare_cbs_with_real_curve(lambda: example_knot(segments_n=24), save_file_name="trefoil_3")
-
+    # ADDITIONAL_DUMMIES_PER_SEGMENT = [50]
+    # run_example_to_compare_cbs_with_real_curve(
+    #     lambda: example_knot(segments_n=8),
+    #     plot_both=True, show_plot=True, save_file_name="trefoil_8real",
+    # )
+    # ADDITIONAL_DUMMIES_PER_SEGMENT = [40]
+    # run_example_to_compare_cbs_with_real_curve(
+    #     lambda: example_knot(segments_n=12),
+    #     plot_both=True, show_plot=True, save_file_name="trefoil_12real",
+    # )
+    # ADDITIONAL_DUMMIES_PER_SEGMENT = [25]
+    # run_example_to_compare_cbs_with_real_curve(
+    #     lambda: example_knot(segments_n=16),
+    #     plot_both=True, show_plot=True, save_file_name="trefoil_16real",
+    # )
+    # ADDITIONAL_DUMMIES_PER_SEGMENT = [20]
+    # run_example_to_compare_cbs_with_real_curve(
+    #     lambda: example_knot(segments_n=20),
+    #     plot_both=True, show_plot=True, save_file_name="trefoil_20real",
+    # )
+    # ADDITIONAL_DUMMIES_PER_SEGMENT = [15]
+    # run_example_to_compare_cbs_with_real_curve(
+    #     lambda: example_knot(segments_n=24),
+    #     plot_both=True, show_plot=True, save_file_name="trefoil_24real",
+    # )
     # === Walls example ===
     # Example 1
-    # ADDITIONAL_DUMMIES_PER_SEGMENT = [3, 4, 2]
-    # run_example_to_compare_cbs_with_library_curve(lambda: example_curve_between_walls(
-    #     finish_point=[0, 1, 2], start_dir=[1, 0, 0], finish_dir=[-1, 0, 0],
-    #     dummy_points=[[1, 0.5, 1]]
-    # ), save_file_name="wall_1_part_1_1")
-    #
-    # run_example_to_compare_cbs_with_library_curve(lambda: example_curve_between_walls(
-    #     finish_point=[0, 1, 2], start_dir=[1, 0, 0], finish_dir=[-1, 0, 0],
-    #     dummy_points=[[1, 0, 0]]
-    # ), save_file_name="wall_1_part_1_2")
-    #
-    # run_example_to_compare_cbs_with_library_curve(lambda: example_curve_between_walls(
-    #     finish_point=[1, 1, 2], start_dir=[1, 0, 0], finish_dir=[-1, 0, 0],
-    #     dummy_points=[[2, 0.5, 1]]
-    # ), save_file_name="wall_1_part_2")
-
+    # ADDITIONAL_DUMMIES_PER_SEGMENT = [100]
+    # run_example(
+    #     lambda: example_curve_between_walls(
+    #         finish_point=[0, 1, 2], start_dir=[1, 0, 0], finish_dir=[-1, 0, 0],
+    #         dummy_points=[[1, 0.5, 1]]
+    #     ),
+    #     plot_both=True, show_plot=True, save_file_name="wall_1_part_1_1__100",
+    # )
+    # ADDITIONAL_DUMMIES_PER_SEGMENT = [200]
+    # run_example(
+    #     lambda: example_curve_between_walls(
+    #         finish_point=[0, 1, 2], start_dir=[1, 0, 0], finish_dir=[-1, 0, 0],
+    #         dummy_points=[[1, 0.5, 1]]
+    #     ),
+    #     plot_both=True, show_plot=True, save_file_name="wall_1_part_1_1__200",
+    # )
+    # ADDITIONAL_DUMMIES_PER_SEGMENT = [100]
+    # run_example(
+    #     lambda: example_curve_between_walls(
+    #         finish_point=[0, 1, 2], start_dir=[1, 0, 0], finish_dir=[-1, 0, 0],
+    #         dummy_points=[[1, 0, 0]]
+    #     ),
+    #     plot_both=True, show_plot=True, save_file_name="wall_1_part_1_2__100",
+    # )
+    # ADDITIONAL_DUMMIES_PER_SEGMENT = [200]
+    # run_example(
+    #     lambda: example_curve_between_walls(
+    #         finish_point=[0, 1, 2], start_dir=[1, 0, 0], finish_dir=[-1, 0, 0],
+    #         dummy_points=[[1, 0, 0]]
+    #     ),
+    #     plot_both=True, show_plot=True, save_file_name="wall_1_part_1_2__200",
+    # )
+    # ADDITIONAL_DUMMIES_PER_SEGMENT = [100]
+    # run_example(
+    #     lambda: example_curve_between_walls(
+    #         finish_point=[1, 1, 2], start_dir=[1, 0, 0], finish_dir=[-1, 0, 0],
+    #         dummy_points=[[2, 0.5, 1]]
+    #     ),
+    #     plot_both=True, show_plot=True, save_file_name="wall_1_part_2__100",
+    # )
+    # ADDITIONAL_DUMMIES_PER_SEGMENT = [200]
+    # run_example(
+    #     lambda: example_curve_between_walls(
+    #         finish_point=[1, 1, 2], start_dir=[1, 0, 0], finish_dir=[-1, 0, 0],
+    #         dummy_points=[[2, 0.5, 1]]
+    #     ),
+    #     plot_both=True, show_plot=True, save_file_name="wall_1_part_2__200",
+    # )
     # Example 2
-    # ADDITIONAL_DUMMIES_PER_SEGMENT = [3, 4, 2, 1]
-    # run_example_to_compare_cbs_with_library_curve(lambda: example_curve_between_walls(
-    #     finish_point=[3,1,1], start_dir=[1,0,2], finish_dir=[1,2,0],
-    # ), save_file_name="wall_2_part_1")
-    #
-    # run_example_to_compare_cbs_with_library_curve(lambda: example_curve_between_walls(
-    #     finish_point=[1,1,1], start_dir=[1,0,0], finish_dir=[1,0,0],
-    # ), save_file_name="wall_2_part_2")
-    #
-    # run_example_to_compare_cbs_with_library_curve(lambda: example_curve_between_walls(
-    #     finish_point=[1,-1,2], start_dir=[1,0,1], finish_dir=[0,-1,0],
-    # ), save_file_name="wall_2_part_3")
-
+    # ADDITIONAL_DUMMIES_PER_SEGMENT = [100]
+    # run_example(
+    #     lambda: example_curve_between_walls(
+    #         finish_point=[3,1,1], start_dir=[1,0,2], finish_dir=[1,2,0],
+    #     ),
+    #     plot_both=True, show_plot=True, save_file_name="wall_2_part_1__100",
+    # )
+    # ADDITIONAL_DUMMIES_PER_SEGMENT = [200]
+    # run_example(
+    #     lambda: example_curve_between_walls(
+    #         finish_point=[3,1,1], start_dir=[1,0,2], finish_dir=[1,2,0],
+    #     ),
+    #     plot_both=True, show_plot=True, save_file_name="wall_2_part_1__200",
+    # )
+    # ADDITIONAL_DUMMIES_PER_SEGMENT = [100]
+    # run_example(
+    #     lambda: example_curve_between_walls(
+    #         finish_point=[1,1,1], start_dir=[1,0,0], finish_dir=[1,0,0],
+    #     ),
+    #     plot_both=True, show_plot=True, save_file_name="wall_2_part_2__100",
+    # )
+    # ADDITIONAL_DUMMIES_PER_SEGMENT = [200]
+    # run_example(
+    #     lambda: example_curve_between_walls(
+    #         finish_point=[1,1,1], start_dir=[1,0,0], finish_dir=[1,0,0],
+    #     ),
+    #     plot_both=True, show_plot=True, save_file_name="wall_2_part_2__200",
+    # )
+    # ADDITIONAL_DUMMIES_PER_SEGMENT = [100]
+    # run_example(
+    #     lambda: example_curve_between_walls(
+    #         finish_point=[1,-1,2], start_dir=[1,0,1], finish_dir=[0,-1,0],
+    #     ),
+    #     plot_both=True, show_plot=True, save_file_name="wall_2_part_3__100",
+    # )
+    # ADDITIONAL_DUMMIES_PER_SEGMENT = [200]
+    # run_example(
+    #     lambda: example_curve_between_walls(
+    #         finish_point=[1,-1,2], start_dir=[1,0,1], finish_dir=[0,-1,0],
+    #     ),
+    #     plot_both=True, show_plot=True, save_file_name="wall_2_part_3__200",
+    # )
     pass
