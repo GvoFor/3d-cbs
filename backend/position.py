@@ -1,4 +1,5 @@
 import numpy as np
+from threading import Event
 
 from backend.core import construct_cbs, get_cbs_variables_at_point, get_cbs_segments_n
 
@@ -46,9 +47,12 @@ def _construct_cbs_with_refinement(
     refinement_iterations_n: int,
     loop: bool,
     debug: bool,
+    cancel_flag: Event = None,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     w, axis, ls = construct_cbs(nodes, dummies, start_tangent, finish_tangent, debug)
-    for _ in range(refinement_iterations_n):
+    for i in range(refinement_iterations_n):
+        if cancel_flag is not None and cancel_flag.is_set(): raise Exception(f"Скасовано на {i+1}-ій ітерації")
+
         nodes, dummies = get_cbs_points(nodes, dummies, w, axis, ls, 1, loop)
         w, axis, ls = construct_cbs(nodes, dummies, start_tangent, finish_tangent, debug)
 
@@ -62,6 +66,7 @@ def construct_smart_cbs(
     additional_dummies_per_segment: list[int] = None,
     refinement_iterations_n: int = 0,
     debug: bool = False,
+    cancel_flag: Event = None,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     loop = any(x is None for x in (start_tangent, finish_tangent))
     if additional_dummies_per_segment is None:
@@ -70,14 +75,14 @@ def construct_smart_cbs(
         dummies = np.zeros(len(nodes))
 
     w, axis, ls, nodes, dummies = _construct_cbs_with_refinement(
-        nodes, dummies, start_tangent, finish_tangent, refinement_iterations_n, loop, debug
+        nodes, dummies, start_tangent, finish_tangent, refinement_iterations_n, loop, debug, cancel_flag
     )
 
     for dummies_per_segment in additional_dummies_per_segment:
         nodes, dummies = get_cbs_points(nodes, dummies, w, axis, ls, dummies_per_segment + 1, loop)
 
         w, axis, ls, nodes, dummies = _construct_cbs_with_refinement(
-            nodes, dummies, start_tangent, finish_tangent, refinement_iterations_n, loop, debug
+            nodes, dummies, start_tangent, finish_tangent, refinement_iterations_n, loop, debug, cancel_flag
         )
 
     return w, axis, ls, nodes, dummies

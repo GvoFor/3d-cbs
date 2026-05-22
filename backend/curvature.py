@@ -153,3 +153,33 @@ def get_cbs_curvature_and_numeric_torsion(
     t = np.abs(t)
 
     return k, t
+
+def get_cbs_momentum_and_force_at_point(
+    cbs_variables: np.ndarray,
+    ls: np.ndarray,
+    subsegments_n: int,
+    segment_i: int | None = None,
+    subsegment_i: int | None = None,
+    l: float | None = None
+) -> tuple[np.float16, np.float16]:
+    _, _, variables = get_cbs_variables_at_point(cbs_variables, ls, subsegments_n, segment_i, subsegment_i, l)
+
+    _, _, _, _, mn, mb, qn, qb = variables
+    momentum = (mn ** 2 + mb ** 2) ** 0.5
+    force = (qn ** 2 + qb ** 2) ** 0.5
+
+    return momentum, force
+
+def get_cbs_momentum_and_force(
+    cbs_variables: np.ndarray,
+    ls: np.ndarray,
+    subsegments_n: int,
+) -> tuple[np.ndarray, np.ndarray]:
+    momentum_and_force = [get_cbs_momentum_and_force_at_point(cbs_variables, ls, subsegments_n, 0, 0)]
+    for i in range(get_cbs_segments_n(cbs_variables)):
+        for j in range(1, subsegments_n + 1):
+            momentum_and_force.append(get_cbs_momentum_and_force_at_point(cbs_variables, ls, subsegments_n, i, j))
+    return (
+        np.array([m for (m, _) in momentum_and_force]),
+        np.array([q for (_, q) in momentum_and_force]),
+    )
