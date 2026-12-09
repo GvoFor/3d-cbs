@@ -1,4 +1,5 @@
 import numpy as np
+import csv
 
 from backend import construct_smart_cbs, get_cbs_curvature_and_torsion, get_cbs_s, get_cbs_di, \
     get_cbs_curvature_and_numeric_torsion, get_cbs_eod, get_cbs_cvi, get_cbs_cvi_by_force, get_cbs_momentum_and_force, \
@@ -20,14 +21,50 @@ example_save_folder.mkdir(parents=True, exist_ok=True)
 
 # ↓ Input ↓
 ADDITIONAL_DUMMIES_PER_SEGMENT = [50]
-REFINEMENT_ITERATIONS_N = 3
+REFINEMENT_ITERATIONS_N = 6
 SUBSEGMENTS_N = 25
+SAVE_CONVERGENCE = True
 
 DUMMY_POINTS_N_TO_USE_MOMENTUM_AND_FORCE = 100
 CBS_METRICS_COLOR = '#ff5f70aa'
 CBS_MOMENTUM_AND_FORCE_COLOR = '#550055aa'
 COMPARE_APPROX_AND_VARS = False
 # ↑ Input ↑
+
+
+def convergence_recorder(numeric):
+    rows = []
+
+    def record(stage, insertion_stage, refinement, nodes, dummies, variables, axis, ls, previous_nodes):
+        ss = get_cbs_s(variables, ls, SUBSEGMENTS_N)
+        with np.errstate(divide='ignore', invalid='ignore'):
+            curvature, torsion = get_cbs_curvature_and_numeric_torsion(variables, axis, ls, SUBSEGMENTS_N) \
+                if numeric else get_cbs_curvature_and_torsion(variables, ls, SUBSEGMENTS_N)
+            momentum, force = get_cbs_momentum_and_force(variables, ls, SUBSEGMENTS_N)
+            eod = get_cbs_eod(ss, curvature)
+            cvi = get_cbs_cvi(ss, curvature, torsion)
+            di = get_cbs_di(ss, curvature, torsion)
+        dummy_mask = np.asarray(dummies, dtype=bool)
+        max_displacement = ''
+        if previous_nodes is not None and np.any(dummy_mask):
+            max_displacement = np.max(np.linalg.norm(nodes[dummy_mask] - previous_nodes[dummy_mask], axis=1))
+        rows.append({
+            'iteration': len(rows), 'stage': stage, 'insertion_stage': insertion_stage,
+            'refinement': refinement, 'dummy_count': int(np.count_nonzero(dummy_mask)),
+            'length': ss[-1], 'EoD': eod, 'CVI': cvi, 'DI': di,
+            'EoD_momentum': get_cbs_eod_by_momentum(ss, momentum),
+            'CVI_force': get_cbs_cvi_by_force(ss, force),
+            'max_dummy_displacement': max_displacement,
+        })
+
+    return rows, record
+
+
+def save_convergence(file_path, rows):
+    with open(f'{file_path}_convergence.csv', 'w', newline='', encoding='utf-8') as file:
+        writer = csv.DictWriter(file, fieldnames=rows[0].keys())
+        writer.writeheader()
+        writer.writerows(rows)
 
 
 def example(
@@ -259,10 +296,12 @@ def run_example_to_compare_cbs_with_real_curve(
     real_points, real_s, real_curvature_and_torsion, nodes, dummies, tangent_start, tangent_end, \
         real_eod, real_cvi, real_di = example_func()
 
+    convergence_rows, record_iteration = convergence_recorder(numeric)
     cbs_variables, axis, ls, nodes, dummy_indices = construct_smart_cbs(
         nodes, dummies, tangent_start, tangent_end,
         additional_dummies_per_segment=ADDITIONAL_DUMMIES_PER_SEGMENT,
         refinement_iterations_n=REFINEMENT_ITERATIONS_N,
+        iteration_callback=record_iteration if save_file_name and SAVE_CONVERGENCE else None,
     )
 
     curvature, torsion = get_cbs_curvature_and_numeric_torsion(cbs_variables, axis, ls, SUBSEGMENTS_N) \
@@ -289,6 +328,8 @@ L: {cbs_length:.6f}; EoD: {eod:.6f}; CVI: {cvi:.6f}; DI: {di:.6f}"
 
     file_path = (example_save_folder / save_file_name) if save_file_name else None
     if file_path:
+        if SAVE_CONVERGENCE:
+            save_convergence(file_path, convergence_rows)
         with open(f"{file_path}.txt", "w") as file:
             file.write(example_info)
 
@@ -307,6 +348,7 @@ L: {cbs_length:.6f}; EoD: {eod:.6f}; CVI: {cvi:.6f}; DI: {di:.6f}"
 
         if file_path:
             fig_points.savefig(f"{file_path}_points.png")
+            fig_points.savefig(f"{file_path}_points.svg")
 
     if plot_metrics:
         fig_metrics = plt.figure(figsize=(16, 8))
@@ -360,6 +402,7 @@ L: {cbs_length:.6f}; EoD: {eod:.6f}; CVI: {cvi:.6f}; DI: {di:.6f}"
 
         if file_path:
             fig_metrics.savefig(f"{file_path}_metrics.png")
+            fig_metrics.savefig(f"{file_path}_metrics.svg")
 
     if plot_both:
         fig_both = plt.figure(figsize=(16, 8))
@@ -411,6 +454,7 @@ L: {cbs_length:.6f}; EoD: {eod:.6f}; CVI: {cvi:.6f}; DI: {di:.6f}"
 
         if file_path:
             fig_both.savefig(f"{file_path}_both.png")
+            fig_both.savefig(f"{file_path}_both.svg")
 
     if show_plot:
         plt.show()
@@ -426,10 +470,12 @@ def run_example(
 ):
     wall_distance, points, dummies, tangent_start, tangent_finish = example_func()
 
+    convergence_rows, record_iteration = convergence_recorder(numeric)
     cbs_variables, axis, ls, nodes, dummy_indices = construct_smart_cbs(
         points, dummies, tangent_start, tangent_finish,
         additional_dummies_per_segment=ADDITIONAL_DUMMIES_PER_SEGMENT,
         refinement_iterations_n=REFINEMENT_ITERATIONS_N,
+        iteration_callback=record_iteration if save_file_name and SAVE_CONVERGENCE else None,
     )
 
     curvature, torsion = get_cbs_curvature_and_numeric_torsion(cbs_variables, axis, ls, SUBSEGMENTS_N) \
@@ -455,6 +501,8 @@ L: {cbs_length:.6f}; EoD: {eod:.6f}; CVI: {cvi:.6f}; DI: {di:.6f}"
     if file_path:
         import os
         os.makedirs(file_path, exist_ok=True)
+        if SAVE_CONVERGENCE:
+            save_convergence(file_path, convergence_rows)
         with open(f"{file_path}.txt", "w") as file:
             file.write(example_info)
 
@@ -495,6 +543,7 @@ L: {cbs_length:.6f}; EoD: {eod:.6f}; CVI: {cvi:.6f}; DI: {di:.6f}"
 
         if file_path:
             fig_points.savefig(f"{file_path}_points.png")
+            fig_points.savefig(f"{file_path}_points.svg")
 
     if plot_metrics:
         fig_metrics = plt.figure(figsize=(16, 8))
@@ -536,6 +585,7 @@ L: {cbs_length:.6f}; EoD: {eod:.6f}; CVI: {cvi:.6f}; DI: {di:.6f}"
 
         if file_path:
             fig_metrics.savefig(f"{file_path}_metrics.png")
+            fig_metrics.savefig(f"{file_path}_metrics.svg")
 
     if plot_both:
         fig_both = plt.figure(figsize=(16, 8))
@@ -600,6 +650,7 @@ L: {cbs_length:.6f}; EoD: {eod:.6f}; CVI: {cvi:.6f}; DI: {di:.6f}"
 
         if file_path:
             fig_both.savefig(f"{file_path}_both.png")
+            fig_both.savefig(f"{file_path}_both.svg")
 
     if show_plot:
         plt.show()
@@ -614,11 +665,11 @@ if __name__ == '__main__':
     #     plot_both=True, show_plot=False, save_file_name="helix_1_0",
     # )
     #
-    # ADDITIONAL_DUMMIES_PER_SEGMENT = [5]
-    # run_example_to_compare_cbs_with_real_curve(
-    #     lambda: example_helix(r=1, h=1, segments_n=4),
-    #     plot_both=True, show_plot=False, save_file_name="helix_1_5",
-    # )
+    ADDITIONAL_DUMMIES_PER_SEGMENT = [5]
+    run_example_to_compare_cbs_with_real_curve(
+        lambda: example_helix(r=1, h=1, segments_n=4),
+        plot_both=True, show_plot=False, save_file_name="helix_1_5",
+    )
     #
     # ADDITIONAL_DUMMIES_PER_SEGMENT = [8]
     # run_example_to_compare_cbs_with_real_curve(
