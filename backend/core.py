@@ -62,16 +62,55 @@ I_D[-1] = np.zeros((1, UNKNOWNS_N_PER_EDGE))
 def _construct_local_axis(
         points: np.ndarray,
         finish_dir: np.ndarray | None = None,
+        dummies: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     loop = finish_dir is None
     points_n = len(points)
     ts = [points[(i + 1) % points_n] - points[i] for i in range(points_n)]
     if not loop: ts[-1] = finish_dir
     ls = [la.norm(t) for t in ts]
+    if any(not np.isfinite(l) or l == 0 for l in ls):
+        raise ValueError('Adjacent points and the finish direction must be nonzero.')
     ts = [t / l for (t, l) in zip(ts, ls)]
     if not loop: ls.pop()
-    bs = [la.cross(ts[i], ts[(i + 1) % points_n]) for i in range(points_n)]
-    bs = [bs[i] / la.norm(bs[i]) if la.norm(bs[i]) > 0 else bs[i - 1] for i in range(len(bs))]
+    if dummies is None:
+        dummies = np.zeros(points_n, dtype=bool)
+    if len(dummies) != points_n:
+        raise ValueError('The number of dummy flags must match the number of points.')
+    dummies = np.asarray(dummies, dtype=bool)
+    crosses = [la.cross(ts[i], ts[(i + 1) % points_n]) for i in range(points_n)]
+    # For an open curve the last tangent is the prescribed endpoint direction;
+    # there is no turn from it back to the first segment.
+    if not loop:
+        crosses[-1] = np.zeros(3)
+    tolerance = 1e-10
+    bs = [None] * points_n
+    real_indices = np.flatnonzero(~dummies)
+    start = int(real_indices[0]) if loop and len(real_indices) else 0
+    for step in range(points_n):
+        i = (start + step) % points_n
+        cross = crosses[i]
+        if la.norm(cross) > tolerance:
+            b = cross / la.norm(cross)
+        else:
+            previous = bs[(i - 1) % points_n] if step and dummies[i] else None
+            references = ([previous] if previous is not None else []) + [
+                normalize(crosses[(i + offset) % points_n]) for offset in range(1, points_n + 1)
+                if la.norm(crosses[(i + offset) % points_n]) > tolerance
+            ]
+            b = None
+            for reference in references:
+                projected = reference - reference.dot(ts[i]) * ts[i]
+                if la.norm(projected) > tolerance:
+                    b = normalize(projected)
+                    break
+            if b is None:
+                b = next((normalize(la.cross(ts[i], t)) for t in ts
+                          if la.norm(la.cross(ts[i], t)) > tolerance), None)
+            if b is None:
+                reference = np.eye(3)[np.argmin(np.abs(ts[i]))]
+                b = normalize(la.cross(ts[i], reference))
+        bs[i] = b
     for i in range(1, len(bs)):
         if bs[i].dot(bs[i - 1]) < 0:
             bs[i] = -bs[i]
@@ -166,7 +205,7 @@ def construct_cbs(
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     if dummies is None:
         dummies = np.zeros(len(points))
-    axis, ls = _construct_local_axis(points, finish_tangent)
+    axis, ls = _construct_local_axis(points, finish_tangent, dummies)
     rolls, pitches = _get_rolls_and_pitches(axis)
     a, b = _construct_lse(axis, ls, rolls, pitches, dummies, start_tangent, finish_tangent)
     if debug: _save_lse(a, b)
