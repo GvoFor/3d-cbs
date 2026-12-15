@@ -1,7 +1,7 @@
 import numpy as np
 import csv
 
-from backend import construct_smart_cbs, get_cbs_curvature_and_torsion, get_cbs_s, get_cbs_di, \
+from backend import construct_smart_cbs, construct_adaptive_cbs, get_cbs_curvature_and_torsion, get_cbs_s, get_cbs_di, \
     get_cbs_curvature_and_numeric_torsion, get_cbs_eod, get_cbs_cvi, get_cbs_cvi_by_force, get_cbs_momentum_and_force, \
     get_cbs_eod_by_momentum
 from frontend import plot_3d_cbs, plot_cbs_metrics, plot_yz_plane
@@ -24,6 +24,12 @@ ADDITIONAL_DUMMIES_PER_SEGMENT = [50]
 REFINEMENT_ITERATIONS_N = 6
 SUBSEGMENTS_N = 25
 SAVE_CONVERGENCE = True
+USE_ADAPTIVE_DUMMIES = False
+ADAPTIVE_ANGLE_DEGREES = 8.0
+ADAPTIVE_REFINEMENT_TOLERANCE = 0.001
+ADAPTIVE_MAX_REFINEMENTS = 3
+ADAPTIVE_MAX_ROUNDS = 12
+ADAPTIVE_MAX_NODES = 256
 
 DUMMY_POINTS_N_TO_USE_MOMENTUM_AND_FORCE = 100
 CBS_METRICS_COLOR = '#ff5f70aa'
@@ -65,6 +71,21 @@ def save_convergence(file_path, rows):
         writer = csv.DictWriter(file, fieldnames=rows[0].keys())
         writer.writeheader()
         writer.writerows(rows)
+
+
+def construct_example_cbs(nodes, dummies, start, finish, callback):
+    if USE_ADAPTIVE_DUMMIES:
+        return construct_adaptive_cbs(
+            nodes, dummies, start, finish, angle_threshold_degrees=ADAPTIVE_ANGLE_DEGREES,
+            refinement_tolerance=ADAPTIVE_REFINEMENT_TOLERANCE,
+            max_refinement_iterations=ADAPTIVE_MAX_REFINEMENTS,
+            max_rounds=ADAPTIVE_MAX_ROUNDS, max_nodes=ADAPTIVE_MAX_NODES,
+            iteration_callback=callback,
+        )
+    return construct_smart_cbs(
+        nodes, dummies, start, finish, additional_dummies_per_segment=ADDITIONAL_DUMMIES_PER_SEGMENT,
+        refinement_iterations_n=REFINEMENT_ITERATIONS_N, iteration_callback=callback,
+    )
 
 
 def example(
@@ -297,11 +318,9 @@ def run_example_to_compare_cbs_with_real_curve(
         real_eod, real_cvi, real_di = example_func()
 
     convergence_rows, record_iteration = convergence_recorder(numeric)
-    cbs_variables, axis, ls, nodes, dummy_indices = construct_smart_cbs(
+    cbs_variables, axis, ls, nodes, dummy_indices = construct_example_cbs(
         nodes, dummies, tangent_start, tangent_end,
-        additional_dummies_per_segment=ADDITIONAL_DUMMIES_PER_SEGMENT,
-        refinement_iterations_n=REFINEMENT_ITERATIONS_N,
-        iteration_callback=record_iteration if save_file_name and SAVE_CONVERGENCE else None,
+        record_iteration if save_file_name and SAVE_CONVERGENCE else None,
     )
 
     curvature, torsion = get_cbs_curvature_and_numeric_torsion(cbs_variables, axis, ls, SUBSEGMENTS_N) \
@@ -381,10 +400,11 @@ L: {cbs_length:.6f}; EoD: {eod:.6f}; CVI: {cvi:.6f}; DI: {di:.6f}"
         ax_darbu.set_ylabel("$\\Omega$")
 
         plot_cbs_metrics(
-            cbs_variables, axis, ls, ADDITIONAL_DUMMIES_PER_SEGMENT, dummies,
+            cbs_variables, axis, ls, ADDITIONAL_DUMMIES_PER_SEGMENT, dummy_indices if USE_ADAPTIVE_DUMMIES else dummies,
             SUBSEGMENTS_N, CBS_METRICS_COLOR, CBS_MOMENTUM_AND_FORCE_COLOR, numeric,
             use_momentum_and_force, COMPARE_APPROX_AND_VARS,
             ax_curvature, ax_force, ax_torsion, ax_darbu,
+            node_indices=np.arange(len(nodes)) if USE_ADAPTIVE_DUMMIES else None,
         )
 
         real_curvature = np.array([k for (k, _) in real_curvature_and_torsion])
@@ -436,10 +456,11 @@ L: {cbs_length:.6f}; EoD: {eod:.6f}; CVI: {cvi:.6f}; DI: {di:.6f}"
         ax_points.plot3D(real_points[:, 0], real_points[:, 1], real_points[:, 2], color='#008080aa')
 
         plot_cbs_metrics(
-            cbs_variables, axis, ls, ADDITIONAL_DUMMIES_PER_SEGMENT, dummies,
+            cbs_variables, axis, ls, ADDITIONAL_DUMMIES_PER_SEGMENT, dummy_indices if USE_ADAPTIVE_DUMMIES else dummies,
             SUBSEGMENTS_N, CBS_METRICS_COLOR, CBS_MOMENTUM_AND_FORCE_COLOR, numeric,
             use_momentum_and_force, COMPARE_APPROX_AND_VARS,
             ax_curvature, ax_force,
+            node_indices=np.arange(len(nodes)) if USE_ADAPTIVE_DUMMIES else None,
         )
 
         real_curvature = np.array([k for (k, _) in real_curvature_and_torsion])
@@ -471,11 +492,9 @@ def run_example(
     wall_distance, points, dummies, tangent_start, tangent_finish = example_func()
 
     convergence_rows, record_iteration = convergence_recorder(numeric)
-    cbs_variables, axis, ls, nodes, dummy_indices = construct_smart_cbs(
+    cbs_variables, axis, ls, nodes, dummy_indices = construct_example_cbs(
         points, dummies, tangent_start, tangent_finish,
-        additional_dummies_per_segment=ADDITIONAL_DUMMIES_PER_SEGMENT,
-        refinement_iterations_n=REFINEMENT_ITERATIONS_N,
-        iteration_callback=record_iteration if save_file_name and SAVE_CONVERGENCE else None,
+        record_iteration if save_file_name and SAVE_CONVERGENCE else None,
     )
 
     curvature, torsion = get_cbs_curvature_and_numeric_torsion(cbs_variables, axis, ls, SUBSEGMENTS_N) \
@@ -577,10 +596,11 @@ L: {cbs_length:.6f}; EoD: {eod:.6f}; CVI: {cvi:.6f}; DI: {di:.6f}"
         ax_darbu.set_ylabel("$\\Omega$")
 
         plot_cbs_metrics(
-            cbs_variables, axis, ls, ADDITIONAL_DUMMIES_PER_SEGMENT, dummies,
+            cbs_variables, axis, ls, ADDITIONAL_DUMMIES_PER_SEGMENT, dummy_indices if USE_ADAPTIVE_DUMMIES else dummies,
             SUBSEGMENTS_N, CBS_METRICS_COLOR, CBS_MOMENTUM_AND_FORCE_COLOR, numeric,
             use_momentum_and_force, COMPARE_APPROX_AND_VARS,
             ax_curvature, ax_force, ax_torsion, ax_darbu,
+            node_indices=np.arange(len(nodes)) if USE_ADAPTIVE_DUMMIES else None,
         )
 
         if file_path:
@@ -618,10 +638,11 @@ L: {cbs_length:.6f}; EoD: {eod:.6f}; CVI: {cvi:.6f}; DI: {di:.6f}"
         )
 
         plot_cbs_metrics(
-            cbs_variables, axis, ls, ADDITIONAL_DUMMIES_PER_SEGMENT, dummies,
+            cbs_variables, axis, ls, ADDITIONAL_DUMMIES_PER_SEGMENT, dummy_indices if USE_ADAPTIVE_DUMMIES else dummies,
             SUBSEGMENTS_N, CBS_METRICS_COLOR, CBS_MOMENTUM_AND_FORCE_COLOR, numeric,
             use_momentum_and_force, COMPARE_APPROX_AND_VARS,
             ax_curvature, ax_force,
+            node_indices=np.arange(len(nodes)) if USE_ADAPTIVE_DUMMIES else None,
         )
 
         # Plot guiding walls

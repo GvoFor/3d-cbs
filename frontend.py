@@ -41,6 +41,7 @@ def plot_cbs_metrics(
     ax_force: Axes = None,
     ax_torsion: Axes = None,
     ax_darbu: Axes = None,
+    node_indices: np.ndarray = None,
 ):
     ss = get_cbs_s(cbs_variables, ls, subsegments_n)
 
@@ -59,7 +60,7 @@ def plot_cbs_metrics(
 
     cbs_length = ss[-1]
     ss_normalized = ss / cbs_length
-    node_ss_normalized = ss_normalized[::skip_n]
+    node_ss_normalized = ss_normalized[::skip_n] if node_indices is None else ss_normalized[node_indices * subsegments_n]
 
     if ax_curvature:
         if compare_approx_and_vars:
