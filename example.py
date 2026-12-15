@@ -1,10 +1,12 @@
 import numpy as np
 import csv
+import warnings
 
 from backend import construct_smart_cbs, construct_adaptive_cbs, get_cbs_curvature_and_torsion, get_cbs_s, get_cbs_di, \
     get_cbs_curvature_and_numeric_torsion, get_cbs_eod, get_cbs_cvi, get_cbs_cvi_by_force, get_cbs_momentum_and_force, \
     get_cbs_eod_by_momentum
 from frontend import plot_3d_cbs, plot_cbs_metrics, plot_yz_plane
+from backend.utils import format_csv_value
 
 import matplotlib
 matplotlib.use('tkagg')
@@ -38,10 +40,14 @@ COMPARE_APPROX_AND_VARS = False
 # ↑ Input ↑
 
 
-def convergence_recorder(numeric):
+def convergence_recorder(numeric, loop, reference_curvature=None):
     rows = []
+    chord_scales = None
+    previous_moments = None
+    initial_dummy_mask = None
 
     def record(stage, insertion_stage, refinement, nodes, dummies, variables, axis, ls, previous_nodes):
+        nonlocal chord_scales, previous_moments, initial_dummy_mask
         ss = get_cbs_s(variables, ls, SUBSEGMENTS_N)
         with np.errstate(divide='ignore', invalid='ignore'):
             curvature, torsion = get_cbs_curvature_and_numeric_torsion(variables, axis, ls, SUBSEGMENTS_N) \
@@ -49,19 +55,38 @@ def convergence_recorder(numeric):
             momentum, force = get_cbs_momentum_and_force(variables, ls, SUBSEGMENTS_N)
             eod = get_cbs_eod(ss, curvature)
             cvi = get_cbs_cvi(ss, curvature, torsion)
-            di = get_cbs_di(ss, curvature, torsion)
         dummy_mask = np.asarray(dummies, dtype=bool)
-        max_displacement = ''
-        if previous_nodes is not None and np.any(dummy_mask):
-            max_displacement = np.max(np.linalg.norm(nodes[dummy_mask] - previous_nodes[dummy_mask], axis=1))
+        indices = np.flatnonzero(dummy_mask)
+        dummy_moments = momentum[indices * SUBSEGMENTS_N]
+        delta_w, delta_m = '', ''
+        if not rows:
+            initial_dummy_mask = dummy_mask.copy()
+            chord_scales = np.zeros(len(nodes))
+            real = np.flatnonzero(~dummy_mask)
+            if len(indices) and (len(real) < 2 or (not loop and (dummy_mask[0] or dummy_mask[-1]))):
+                raise ValueError('Dummy points must lie between two real points.')
+            for i in indices:
+                left = real[real < i]
+                right = real[real > i]
+                left_i = left[-1] if len(left) else real[-1]
+                right_i = right[0] if len(right) else real[0]
+                chord_scales[i] = np.linalg.norm(nodes[right_i] - nodes[left_i])
+            if len(indices) and np.any(chord_scales[indices] == 0):
+                raise ValueError('A reference chord between real points has zero length.')
+        elif previous_nodes is not None:
+            if len(nodes) != len(initial_dummy_mask) or not np.array_equal(dummy_mask, initial_dummy_mask):
+                raise ValueError('Convergence table requires a fixed set of dummy points.')
+            if len(indices):
+                delta_w = np.max(np.linalg.norm(nodes[indices] - previous_nodes[indices], axis=1) / chord_scales[indices])
+                if reference_curvature is not None and np.isfinite(reference_curvature) and reference_curvature > 0:
+                    delta_m = np.max(np.abs(dummy_moments - previous_moments)) / reference_curvature
         rows.append({
-            'iteration': len(rows), 'stage': stage, 'insertion_stage': insertion_stage,
-            'refinement': refinement, 'dummy_count': int(np.count_nonzero(dummy_mask)),
-            'length': ss[-1], 'EoD': eod, 'CVI': cvi, 'DI': di,
-            'EoD_momentum': get_cbs_eod_by_momentum(ss, momentum),
-            'CVI_force': get_cbs_cvi_by_force(ss, force),
-            'max_dummy_displacement': max_displacement,
+            'j': len(rows), 'L': ss[-1], 'EoD': eod,
+            'EoD_M': get_cbs_eod_by_momentum(ss, momentum),
+            'CVI': cvi, 'CVI_Q': get_cbs_cvi_by_force(ss, force),
+            'delta_W_max': delta_w, 'delta_M_max': delta_m,
         })
+        previous_moments = dummy_moments.copy()
 
     return rows, record
 
@@ -70,7 +95,28 @@ def save_convergence(file_path, rows):
     with open(f'{file_path}_convergence.csv', 'w', newline='', encoding='utf-8') as file:
         writer = csv.DictWriter(file, fieldnames=rows[0].keys())
         writer.writeheader()
-        writer.writerows(rows)
+        writer.writerows({key: format_csv_value(value) for key, value in row.items()} for row in rows)
+
+
+def convergence_metadata(initial_nodes, initial_dummies, final_dummies, loop, reference_curvature):
+    real_nodes = np.asarray(initial_nodes)[~np.asarray(initial_dummies, dtype=bool)]
+    chords = np.roll(real_nodes, -1, axis=0) - real_nodes if loop else np.diff(real_nodes, axis=0)
+    chord_lengths = np.linalg.norm(chords, axis=1)
+    reference = (f'{reference_curvature:.9g}' if reference_curvature is not None
+                 and np.isfinite(reference_curvature) and reference_curvature > 0 else 'unavailable')
+    return (f'Convergence: real points={len(real_nodes)}; dummy points={np.count_nonzero(final_dummies)}; '
+            f'initial dummy points={np.count_nonzero(initial_dummies)}\n'
+            f'Reference chord lengths: {", ".join(f"{length:.9g}" for length in chord_lengths)}\n'
+            f'Reference mean curvature: {reference}\n'
+            'delta_W_max: max dummy displacement / original real-point chord length\n'
+            'delta_M_max: max change in dummy moment magnitude / reference mean curvature')
+
+
+def convergence_enabled(save_file_name):
+    if save_file_name and SAVE_CONVERGENCE and USE_ADAPTIVE_DUMMIES:
+        warnings.warn('Convergence table is only available for uniform insertion.', RuntimeWarning)
+        return False
+    return bool(save_file_name and SAVE_CONVERGENCE)
 
 
 def construct_example_cbs(nodes, dummies, start, finish, callback):
@@ -82,8 +128,28 @@ def construct_example_cbs(nodes, dummies, start, finish, callback):
             max_rounds=ADAPTIVE_MAX_ROUNDS, max_nodes=ADAPTIVE_MAX_NODES,
             iteration_callback=callback,
         )
+    additions = ADDITIONAL_DUMMIES_PER_SEGMENT
+    if callback is not None:
+        if len(additions) > 1:
+            raise ValueError('The convergence table supports one uniform dummy insertion stage.')
+        count = additions[0] if additions else 0
+        if not isinstance(count, (int, np.integer)) or count < 0:
+            raise ValueError('The number of dummy points must be a nonnegative integer.')
+        loop = start is None and finish is None
+        new_nodes, new_dummies = [], []
+        segments = len(nodes) if loop else len(nodes) - 1
+        for i in range(segments):
+            new_nodes.append(nodes[i])
+            new_dummies.append(dummies[i])
+            for j in range(1, count + 1):
+                new_nodes.append(nodes[i] + (nodes[(i + 1) % len(nodes)] - nodes[i]) * j / (count + 1))
+                new_dummies.append(1)
+        if not loop:
+            new_nodes.append(nodes[-1])
+            new_dummies.append(dummies[-1])
+        nodes, dummies, additions = np.asarray(new_nodes), np.asarray(new_dummies), []
     return construct_smart_cbs(
-        nodes, dummies, start, finish, additional_dummies_per_segment=ADDITIONAL_DUMMIES_PER_SEGMENT,
+        nodes, dummies, start, finish, additional_dummies_per_segment=additions,
         refinement_iterations_n=REFINEMENT_ITERATIONS_N, iteration_callback=callback,
     )
 
@@ -317,10 +383,14 @@ def run_example_to_compare_cbs_with_real_curve(
     real_points, real_s, real_curvature_and_torsion, nodes, dummies, tangent_start, tangent_end, \
         real_eod, real_cvi, real_di = example_func()
 
-    convergence_rows, record_iteration = convergence_recorder(numeric)
+    record_convergence = convergence_enabled(save_file_name)
+    reference_curvature = (np.trapezoid(real_curvature_and_torsion[:, 0], real_s) / real_s[-1]
+                           if record_convergence and real_s[-1] > 0 else None)
+    convergence_rows, record_iteration = convergence_recorder(numeric, tangent_start is None and tangent_end is None, reference_curvature)
+    initial_nodes = nodes.copy()
     cbs_variables, axis, ls, nodes, dummy_indices = construct_example_cbs(
         nodes, dummies, tangent_start, tangent_end,
-        record_iteration if save_file_name and SAVE_CONVERGENCE else None,
+        record_iteration if record_convergence else None,
     )
 
     curvature, torsion = get_cbs_curvature_and_numeric_torsion(cbs_variables, axis, ls, SUBSEGMENTS_N) \
@@ -347,8 +417,10 @@ L: {cbs_length:.6f}; EoD: {eod:.6f}; CVI: {cvi:.6f}; DI: {di:.6f}"
 
     file_path = (example_save_folder / save_file_name) if save_file_name else None
     if file_path:
-        if SAVE_CONVERGENCE:
+        if record_convergence:
             save_convergence(file_path, convergence_rows)
+            example_info += '\n' + convergence_metadata(initial_nodes, dummies, dummy_indices,
+                                                        tangent_start is None and tangent_end is None, reference_curvature)
         with open(f"{file_path}.txt", "w") as file:
             file.write(example_info)
 
@@ -491,10 +563,11 @@ def run_example(
 ):
     wall_distance, points, dummies, tangent_start, tangent_finish = example_func()
 
-    convergence_rows, record_iteration = convergence_recorder(numeric)
+    record_convergence = convergence_enabled(save_file_name)
+    convergence_rows, record_iteration = convergence_recorder(numeric, tangent_start is None and tangent_finish is None)
     cbs_variables, axis, ls, nodes, dummy_indices = construct_example_cbs(
         points, dummies, tangent_start, tangent_finish,
-        record_iteration if save_file_name and SAVE_CONVERGENCE else None,
+        record_iteration if record_convergence else None,
     )
 
     curvature, torsion = get_cbs_curvature_and_numeric_torsion(cbs_variables, axis, ls, SUBSEGMENTS_N) \
@@ -520,8 +593,10 @@ L: {cbs_length:.6f}; EoD: {eod:.6f}; CVI: {cvi:.6f}; DI: {di:.6f}"
     if file_path:
         import os
         os.makedirs(file_path, exist_ok=True)
-        if SAVE_CONVERGENCE:
+        if record_convergence:
             save_convergence(file_path, convergence_rows)
+            example_info += '\n' + convergence_metadata(points, dummies, dummy_indices,
+                                                        tangent_start is None and tangent_finish is None, None)
         with open(f"{file_path}.txt", "w") as file:
             file.write(example_info)
 

@@ -1,5 +1,14 @@
 import numpy as np
 
+
+def format_csv_value(value):
+    if not isinstance(value, (float, np.floating)):
+        return value
+    formatted = f'{value:.6f}'
+    if np.isfinite(value) and 0 < abs(value) < 0.0001:
+        return f'{value:.6e}'
+    return formatted
+
 # Rotates point p by angle phi around unit vector v
 def rotate(p: np.ndarray, v: np.ndarray, phi: float) -> np.ndarray:
     c, s, x, y, z = np.cos(phi), np.sin(phi), v[0], v[1], v[2]
