@@ -25,6 +25,7 @@ example_save_folder.mkdir(parents=True, exist_ok=True)
 ADDITIONAL_DUMMIES_PER_SEGMENT = [50]
 REFINEMENT_ITERATIONS_N = 6
 SUBSEGMENTS_N = 25
+IMAGE_FORMAT = 'png'
 SAVE_CONVERGENCE = True
 USE_ADAPTIVE_DUMMIES = False
 ADAPTIVE_ANGLE_DEGREES = 8.0
@@ -43,6 +44,12 @@ M_FORMULA_NUMBER = '?'
 N_FORMULA_NUMBER = '?'
 Q_FORMULA_NUMBER = '?'
 # ↑ Input ↑
+
+
+def save_figure(fig, file_path):
+    if IMAGE_FORMAT not in ('png', 'svg'):
+        raise ValueError("IMAGE_FORMAT must be 'png' or 'svg'.")
+    fig.savefig(f'{file_path}.{IMAGE_FORMAT}')
 
 
 def metric_formula_labels():
@@ -444,8 +451,7 @@ def plot_force_convergence_grid(
 
     if save_file_name:
         file_path = example_save_folder / save_file_name
-        fig.savefig(f'{file_path}_force_grid.png')
-        fig.savefig(f'{file_path}_force_grid.svg')
+        save_figure(fig, f'{file_path}_force_grid')
     if show_plot:
         plt.show()
     else:
@@ -520,8 +526,7 @@ L: {cbs_length:.6f}; EoD: {eod:.6f}; CVI: {cvi:.6f}; DI: {di:.6f}"
         ax_points.plot3D(real_points[:, 0], real_points[:, 1], real_points[:, 2], color='#008080aa')
 
         if file_path:
-            fig_points.savefig(f"{file_path}_points.png")
-            fig_points.savefig(f"{file_path}_points.svg")
+            save_figure(fig_points, f"{file_path}_points")
 
     if plot_metrics:
         fig_metrics = plt.figure(figsize=(16, 8))
@@ -566,8 +571,7 @@ L: {cbs_length:.6f}; EoD: {eod:.6f}; CVI: {cvi:.6f}; DI: {di:.6f}"
         show_metric_legend(ax_curvature, ax_force, ax_torsion, ax_darbu)
 
         if file_path:
-            fig_metrics.savefig(f"{file_path}_metrics.png")
-            fig_metrics.savefig(f"{file_path}_metrics.svg")
+            save_figure(fig_metrics, f"{file_path}_metrics")
 
     if plot_both:
         fig_both = plt.figure(figsize=(16, 8))
@@ -610,8 +614,7 @@ L: {cbs_length:.6f}; EoD: {eod:.6f}; CVI: {cvi:.6f}; DI: {di:.6f}"
         show_metric_legend(ax_curvature, ax_force)
 
         if file_path:
-            fig_both.savefig(f"{file_path}_both.png")
-            fig_both.savefig(f"{file_path}_both.svg")
+            save_figure(fig_both, f"{file_path}_both")
 
     if show_plot:
         plt.show()
@@ -700,8 +703,7 @@ L: {cbs_length:.6f}; EoD: {eod:.6f}; CVI: {cvi:.6f}; DI: {di:.6f}"
         )
 
         if file_path:
-            fig_points.savefig(f"{file_path}_points.png")
-            fig_points.savefig(f"{file_path}_points.svg")
+            save_figure(fig_points, f"{file_path}_points")
 
     if plot_metrics:
         fig_metrics = plt.figure(figsize=(16, 8))
@@ -735,8 +737,7 @@ L: {cbs_length:.6f}; EoD: {eod:.6f}; CVI: {cvi:.6f}; DI: {di:.6f}"
         show_metric_legend(ax_curvature, ax_force, ax_torsion, ax_darbu)
 
         if file_path:
-            fig_metrics.savefig(f"{file_path}_metrics.png")
-            fig_metrics.savefig(f"{file_path}_metrics.svg")
+            save_figure(fig_metrics, f"{file_path}_metrics")
 
     if plot_both:
         fig_both = plt.figure(figsize=(16, 8))
@@ -793,8 +794,7 @@ L: {cbs_length:.6f}; EoD: {eod:.6f}; CVI: {cvi:.6f}; DI: {di:.6f}"
         )
 
         if file_path:
-            fig_both.savefig(f"{file_path}_both.png")
-            fig_both.savefig(f"{file_path}_both.svg")
+            save_figure(fig_both, f"{file_path}_both")
 
     if show_plot:
         plt.show()
