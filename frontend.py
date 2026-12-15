@@ -42,7 +42,9 @@ def plot_cbs_metrics(
     ax_torsion: Axes = None,
     ax_darbu: Axes = None,
     node_indices: np.ndarray = None,
+    formula_labels: dict = None,
 ):
+    labels = formula_labels or {}
     ss = get_cbs_s(cbs_variables, ls, subsegments_n)
 
     curvature, torsion = get_cbs_curvature_and_numeric_torsion(cbs_variables, axis, ls, subsegments_n) \
@@ -64,44 +66,44 @@ def plot_cbs_metrics(
 
     if ax_curvature:
         if compare_approx_and_vars:
-            ax_curvature.plot(ss_normalized, curvature, color=color)
-            ax_curvature.plot(ss_normalized, momentum, color=momentum_and_force_color, linestyle='dashed')
+            ax_curvature.plot(ss_normalized, curvature, color=color, label=labels.get('K', 'K'))
+            ax_curvature.plot(ss_normalized, momentum, color=momentum_and_force_color, linestyle='dashed', label=labels.get('M', '|M|'))
             ymin = min(np.min(momentum), np.min(curvature))
             ymax = max(np.max(momentum), np.max(curvature))
             ax_curvature.vlines(node_ss_normalized, ymin=ymin, ymax=ymax, colors=node_ss_colors,
                             linestyles='dashed')
         elif use_momentum_and_force:
-            ax_curvature.plot(ss_normalized, momentum, color=color)
+            ax_curvature.plot(ss_normalized, momentum, color=momentum_and_force_color, linestyle='dashed', label=labels.get('M', '|M|'))
             ax_curvature.vlines(node_ss_normalized, ymin=np.min(momentum), ymax=np.max(momentum), colors=node_ss_colors,
                             linestyles='dashed')
         else:
-            ax_curvature.plot(ss_normalized, curvature, color=color)
+            ax_curvature.plot(ss_normalized, curvature, color=color, label=labels.get('K', 'K'))
             ax_curvature.vlines(node_ss_normalized, ymin=np.min(curvature), ymax=np.max(curvature), colors=node_ss_colors,
                             linestyles='dashed')
 
     if ax_torsion:
-        ax_torsion.plot(ss_normalized, torsion, color=color)
+        ax_torsion.plot(ss_normalized, torsion, color=color, label='T')
         ax_torsion.vlines(node_ss_normalized, ymin=np.min(torsion), ymax=np.max(torsion), colors=node_ss_colors, linestyles='dashed')
 
     if ax_darbu:
         darbu = (curvature ** 2 + torsion ** 2) ** 0.5
-        ax_darbu.plot(ss_normalized, darbu, color=color)
+        ax_darbu.plot(ss_normalized, darbu, color=color, label=r'$\Omega$')
         ax_darbu.vlines(node_ss_normalized, ymin=np.min(darbu), ymax=np.max(darbu), colors=node_ss_colors, linestyles='dashed')
 
     if ax_force:
         if compare_approx_and_vars:
-            ax_force.plot(ss_normalized, force_approx, color=color)
-            ax_force.plot(ss_normalized, force, color=momentum_and_force_color, linestyle='dashed')
+            ax_force.plot(ss_normalized, force_approx, color=color, label=labels.get('N', 'N'))
+            ax_force.plot(ss_normalized, force, color=momentum_and_force_color, linestyle='dashed', label=labels.get('Q', '|Q|'))
             ymin = min(np.min(force), np.min(force_approx))
             ymax = max(np.max(force), np.max(force_approx))
             ax_force.vlines(node_ss_normalized, ymin=ymin, ymax=ymax, colors=node_ss_colors,
                             linestyles='dashed')
         elif use_momentum_and_force:
-            ax_force.plot(ss_normalized, force, color=color)
+            ax_force.plot(ss_normalized, force, color=momentum_and_force_color, linestyle='dashed', label=labels.get('Q', '|Q|'))
             ax_force.vlines(node_ss_normalized, ymin=np.min(force), ymax=np.max(force), colors=node_ss_colors,
                             linestyles='dashed')
         else:
-            ax_force.plot(ss_normalized, force_approx, color=color)
+            ax_force.plot(ss_normalized, force_approx, color=color, label=labels.get('N', 'N'))
             ax_force.vlines(node_ss_normalized, ymin=np.min(force_approx), ymax=np.max(force_approx), colors=node_ss_colors,
                             linestyles='dashed')
 

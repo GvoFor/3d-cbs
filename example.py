@@ -34,10 +34,41 @@ ADAPTIVE_MAX_ROUNDS = 12
 ADAPTIVE_MAX_NODES = 256
 
 DUMMY_POINTS_N_TO_USE_MOMENTUM_AND_FORCE = 100
-CBS_METRICS_COLOR = '#ff5f70aa'
+CBS_METRICS_COLOR = '#ff7f50cc'
 CBS_MOMENTUM_AND_FORCE_COLOR = '#550055aa'
 COMPARE_APPROX_AND_VARS = False
+SHOW_METRIC_LEGEND = False
+K_FORMULA_NUMBER = '?'
+M_FORMULA_NUMBER = '?'
+N_FORMULA_NUMBER = '?'
+Q_FORMULA_NUMBER = '?'
 # ↑ Input ↑
+
+
+def metric_formula_labels():
+    return {'K': f'K by ({K_FORMULA_NUMBER})', 'M': r'$\mathbf{M}$' + f' by ({M_FORMULA_NUMBER})',
+            'N': f'N by ({N_FORMULA_NUMBER})', 'Q': r'$\mathbf{Q}$' + f' by ({Q_FORMULA_NUMBER})'}
+
+
+def set_metric_labels(ax_curvature, ax_force, compare, use_momentum_and_force):
+    if compare:
+        ax_curvature.set_ylabel(r'$K,\ |\mathbf{M}|$')
+        ax_force.set_ylabel(r'$N,\ |\mathbf{Q}|$')
+    elif use_momentum_and_force:
+        ax_curvature.set_ylabel(r'$|\mathbf{M}|$')
+        ax_force.set_ylabel(r'$|\mathbf{Q}|$')
+    else:
+        ax_curvature.set_ylabel(r'$K$')
+        ax_force.set_ylabel(r'$N$')
+
+
+def show_metric_legend(*axes):
+    if SHOW_METRIC_LEGEND:
+        for ax in axes:
+            handles, labels = ax.get_legend_handles_labels()
+            ordered = sorted(zip(handles, labels), key=lambda pair: not pair[1].startswith('reference '))
+            if ordered:
+                ax.legend(*zip(*ordered))
 
 
 def convergence_recorder(numeric, loop, reference_curvature=None):
@@ -371,6 +402,57 @@ def example_curve_between_walls(
     tangent_finish = np.array(finish_dir) / np.linalg.norm(finish_dir)
     return finish_point[0], points, dummies, tangent_start, tangent_finish
 
+def plot_force_convergence_grid(
+        example_func,
+        dummy_counts,
+        columns: int = 2,
+        save_file_name: str = None,
+        numeric: bool = False,
+        show_plot: bool = False,
+):
+    """Plot N and |Q| for independent uniform subdivisions of the same example."""
+    dummy_counts = list(dummy_counts)
+    if not dummy_counts or any(not isinstance(n, (int, np.integer)) or isinstance(n, bool) or n < 0 for n in dummy_counts):
+        raise ValueError('dummy_counts must contain nonnegative integer counts.')
+    if not isinstance(columns, (int, np.integer)) or isinstance(columns, bool) or columns < 1:
+        raise ValueError('columns must be a positive integer.')
+
+    _, real_s, real_kt, nodes, dummies, start, finish, _, _, _ = example_func()
+    real_curvature, real_torsion = real_kt[:, 0], real_kt[:, 1]
+    real_n = np.sqrt(np.gradient(real_curvature, real_s) ** 2 + (real_curvature * real_torsion) ** 2)
+    normalized_real_s = real_s / real_s[-1]
+    rows = (len(dummy_counts) + columns - 1) // columns
+    fig, axes = plt.subplots(rows, columns, figsize=(7 * columns, 3.8 * rows),
+                             squeeze=False, constrained_layout=True)
+    for ax, count in zip(axes.flat, dummy_counts):
+        variables, axis, ls, _, _ = construct_smart_cbs(
+            nodes, dummies, start, finish, additional_dummies_per_segment=[count] if count else [],
+            refinement_iterations_n=REFINEMENT_ITERATIONS_N,
+        )
+        ax.set_xlabel(r'$s\quad/\quad L$')
+        ax.set_ylabel(r'$N,\ |\mathbf{Q}|$')
+        ax.set_title(f'd = {count}')
+        plot_cbs_metrics(
+            variables, axis, ls, [count], dummies, SUBSEGMENTS_N,
+            CBS_METRICS_COLOR, CBS_MOMENTUM_AND_FORCE_COLOR, numeric,
+            compare_approx_and_vars=True, ax_force=ax, formula_labels=metric_formula_labels(),
+        )
+        ax.plot(normalized_real_s, real_n, color='#008080aa', label='reference N')
+        show_metric_legend(ax)
+    for ax in list(axes.flat)[len(dummy_counts):]:
+        ax.set_visible(False)
+
+    if save_file_name:
+        file_path = example_save_folder / save_file_name
+        fig.savefig(f'{file_path}_force_grid.png')
+        fig.savefig(f'{file_path}_force_grid.svg')
+    if show_plot:
+        plt.show()
+    else:
+        plt.close(fig)
+    return fig
+
+
 def run_example_to_compare_cbs_with_real_curve(
         example_func,
         save_file_name: str = None,
@@ -447,21 +529,10 @@ L: {cbs_length:.6f}; EoD: {eod:.6f}; CVI: {cvi:.6f}; DI: {di:.6f}"
 
         ax_curvature = fig_metrics.add_subplot(gs[0, 0])
         ax_curvature.set_xlabel("$s\\quad/\\quadL$")
-        if COMPARE_APPROX_AND_VARS:
-            ax_curvature.set_ylabel("$K \\approx \\sqrt{M_n^2 + M_{\\beta}^2}$")
-        elif use_momentum_and_force:
-            ax_curvature.set_ylabel("$\\sqrt{M_n^2 + M_{\\beta}^2}$")
-        else:
-            ax_curvature.set_ylabel("$K$")
 
         ax_force = fig_metrics.add_subplot(gs[1, 0])
         ax_force.set_xlabel("$s\\quad/\\quadL$")
-        if COMPARE_APPROX_AND_VARS:
-            ax_force.set_ylabel("$\\sqrt{(KT)^2 + (\\frac{dK}{ds})^2} \\approx \\sqrt{Q_n^2 + Q_{\\beta}^2}$")
-        elif use_momentum_and_force:
-            ax_force.set_ylabel("$\\sqrt{Q_n^2 + Q_{\\beta}^2}$")
-        else:
-            ax_force.set_ylabel("$\\sqrt{(KT)^2 + (\\frac{dK}{ds})^2}$")
+        set_metric_labels(ax_curvature, ax_force, COMPARE_APPROX_AND_VARS, use_momentum_and_force)
 
         ax_torsion = fig_metrics.add_subplot(gs[0, 1])
         ax_torsion.set_xlabel("$s\\quad/\\quadL$")
@@ -477,6 +548,7 @@ L: {cbs_length:.6f}; EoD: {eod:.6f}; CVI: {cvi:.6f}; DI: {di:.6f}"
             use_momentum_and_force, COMPARE_APPROX_AND_VARS,
             ax_curvature, ax_force, ax_torsion, ax_darbu,
             node_indices=np.arange(len(nodes)) if USE_ADAPTIVE_DUMMIES else None,
+            formula_labels=metric_formula_labels(),
         )
 
         real_curvature = np.array([k for (k, _) in real_curvature_and_torsion])
@@ -487,10 +559,11 @@ L: {cbs_length:.6f}; EoD: {eod:.6f}; CVI: {cvi:.6f}; DI: {di:.6f}"
         real_force = np.sqrt(real_curvature_torsion**2 + real_curvature_grad ** 2)
         real_normalized_s = real_s / real_s[-1]
 
-        ax_curvature.plot(real_normalized_s, real_curvature, color='#008080aa')
-        ax_torsion.plot(real_normalized_s, real_torsion, color='#008080aa')
-        ax_darbu.plot(real_normalized_s, real_darbu, color='#008080aa')
-        ax_force.plot(real_normalized_s, real_force, color='#008080aa')
+        ax_curvature.plot(real_normalized_s, real_curvature, color='#008080aa', label='reference K')
+        ax_torsion.plot(real_normalized_s, real_torsion, color='#008080aa', label='reference T')
+        ax_darbu.plot(real_normalized_s, real_darbu, color='#008080aa', label=r'reference $\Omega$')
+        ax_force.plot(real_normalized_s, real_force, color='#008080aa', label='reference N')
+        show_metric_legend(ax_curvature, ax_force, ax_torsion, ax_darbu)
 
         if file_path:
             fig_metrics.savefig(f"{file_path}_metrics.png")
@@ -506,21 +579,10 @@ L: {cbs_length:.6f}; EoD: {eod:.6f}; CVI: {cvi:.6f}; DI: {di:.6f}"
 
         ax_curvature = fig_both.add_subplot(gs[0, 1])
         ax_curvature.set_xlabel("$s\\quad/\\quadL$")
-        if COMPARE_APPROX_AND_VARS:
-            ax_curvature.set_ylabel("$K \\approx \\sqrt{M_n^2 + M_{\\beta}^2}$")
-        elif use_momentum_and_force:
-            ax_curvature.set_ylabel("$\\sqrt{M_n^2 + M_{\\beta}^2}$")
-        else:
-            ax_curvature.set_ylabel("$K$")
 
         ax_force = fig_both.add_subplot(gs[1, 1])
         ax_force.set_xlabel("$s\\quad/\\quadL$")
-        if COMPARE_APPROX_AND_VARS:
-            ax_force.set_ylabel("$\\sqrt{(KT)^2 + (\\frac{dK}{ds})^2} \\approx \\sqrt{Q_n^2 + Q_{\\beta}^2}$")
-        elif use_momentum_and_force:
-            ax_force.set_ylabel("$\\sqrt{Q_n^2 + Q_{\\beta}^2}$")
-        else:
-            ax_force.set_ylabel("$\\sqrt{(KT)^2 + (\\frac{dK}{ds})^2}$")
+        set_metric_labels(ax_curvature, ax_force, COMPARE_APPROX_AND_VARS, use_momentum_and_force)
 
         plot_3d_cbs(
             ax_points, nodes, dummy_indices, cbs_variables, axis, ls, color='coral', subsegments_n=SUBSEGMENTS_N,
@@ -533,6 +595,7 @@ L: {cbs_length:.6f}; EoD: {eod:.6f}; CVI: {cvi:.6f}; DI: {di:.6f}"
             use_momentum_and_force, COMPARE_APPROX_AND_VARS,
             ax_curvature, ax_force,
             node_indices=np.arange(len(nodes)) if USE_ADAPTIVE_DUMMIES else None,
+            formula_labels=metric_formula_labels(),
         )
 
         real_curvature = np.array([k for (k, _) in real_curvature_and_torsion])
@@ -542,8 +605,9 @@ L: {cbs_length:.6f}; EoD: {eod:.6f}; CVI: {cvi:.6f}; DI: {di:.6f}"
         real_force = np.sqrt(real_curvature_torsion**2 + real_curvature_grad ** 2)
         real_normalized_s = real_s / real_s[-1]
 
-        ax_curvature.plot(real_normalized_s, real_curvature, color='#008080aa')
-        ax_force.plot(real_normalized_s, real_force, color='#008080aa')
+        ax_curvature.plot(real_normalized_s, real_curvature, color='#008080aa', label='reference K')
+        ax_force.plot(real_normalized_s, real_force, color='#008080aa', label='reference N')
+        show_metric_legend(ax_curvature, ax_force)
 
         if file_path:
             fig_both.savefig(f"{file_path}_both.png")
@@ -646,21 +710,10 @@ L: {cbs_length:.6f}; EoD: {eod:.6f}; CVI: {cvi:.6f}; DI: {di:.6f}"
 
         ax_curvature = fig_metrics.add_subplot(gs[0, 0])
         ax_curvature.set_xlabel("$s\\quad/\\quadL$")
-        if COMPARE_APPROX_AND_VARS:
-            ax_curvature.set_ylabel("$K \\approx \\sqrt{M_n^2 + M_{\\beta}^2}$")
-        elif use_momentum_and_force:
-            ax_curvature.set_ylabel("$\\sqrt{M_n^2 + M_{\\beta}^2}$")
-        else:
-            ax_curvature.set_ylabel("$K$")
 
         ax_force = fig_metrics.add_subplot(gs[1, 0])
         ax_force.set_xlabel("$s\\quad/\\quadL$")
-        if COMPARE_APPROX_AND_VARS:
-            ax_force.set_ylabel("$\\sqrt{(KT)^2 + (\\frac{dK}{ds})^2} \\approx \\sqrt{Q_n^2 + Q_{\\beta}^2}$")
-        elif use_momentum_and_force:
-            ax_force.set_ylabel("$\\sqrt{Q_n^2 + Q_{\\beta}^2}$")
-        else:
-            ax_force.set_ylabel("$\\sqrt{(KT)^2 + (\\frac{dK}{ds})^2}$")
+        set_metric_labels(ax_curvature, ax_force, COMPARE_APPROX_AND_VARS, use_momentum_and_force)
 
         ax_torsion = fig_metrics.add_subplot(gs[0, 1])
         ax_torsion.set_xlabel("$s\\quad/\\quadL$")
@@ -676,7 +729,10 @@ L: {cbs_length:.6f}; EoD: {eod:.6f}; CVI: {cvi:.6f}; DI: {di:.6f}"
             use_momentum_and_force, COMPARE_APPROX_AND_VARS,
             ax_curvature, ax_force, ax_torsion, ax_darbu,
             node_indices=np.arange(len(nodes)) if USE_ADAPTIVE_DUMMIES else None,
+            formula_labels=metric_formula_labels(),
         )
+
+        show_metric_legend(ax_curvature, ax_force, ax_torsion, ax_darbu)
 
         if file_path:
             fig_metrics.savefig(f"{file_path}_metrics.png")
@@ -692,21 +748,10 @@ L: {cbs_length:.6f}; EoD: {eod:.6f}; CVI: {cvi:.6f}; DI: {di:.6f}"
 
         ax_curvature = fig_both.add_subplot(gs[0, 1])
         ax_curvature.set_xlabel("$s\\quad/\\quadL$")
-        if COMPARE_APPROX_AND_VARS:
-            ax_curvature.set_ylabel("$K \\approx \\sqrt{M_n^2 + M_{\\beta}^2}$")
-        elif use_momentum_and_force:
-            ax_curvature.set_ylabel("$\\sqrt{M_n^2 + M_{\\beta}^2}$")
-        else:
-            ax_curvature.set_ylabel("$K$")
 
         ax_force = fig_both.add_subplot(gs[1, 1])
         ax_force.set_xlabel("$s\\quad/\\quadL$")
-        if COMPARE_APPROX_AND_VARS:
-            ax_force.set_ylabel("$\\sqrt{(KT)^2 + (\\frac{dK}{ds})^2} \\approx \\sqrt{Q_n^2 + Q_{\\beta}^2}$")
-        elif use_momentum_and_force:
-            ax_force.set_ylabel("$\\sqrt{Q_n^2 + Q_{\\beta}^2}$")
-        else:
-            ax_force.set_ylabel("$\\sqrt{(KT)^2 + (\\frac{dK}{ds})^2}$")
+        set_metric_labels(ax_curvature, ax_force, COMPARE_APPROX_AND_VARS, use_momentum_and_force)
 
         plot_3d_cbs(
             ax_points, nodes, dummy_indices, cbs_variables, axis, ls, color='coral', subsegments_n=SUBSEGMENTS_N,
@@ -718,7 +763,10 @@ L: {cbs_length:.6f}; EoD: {eod:.6f}; CVI: {cvi:.6f}; DI: {di:.6f}"
             use_momentum_and_force, COMPARE_APPROX_AND_VARS,
             ax_curvature, ax_force,
             node_indices=np.arange(len(nodes)) if USE_ADAPTIVE_DUMMIES else None,
+            formula_labels=metric_formula_labels(),
         )
+
+        show_metric_legend(ax_curvature, ax_force)
 
         # Plot guiding walls
         y_range = (min(nodes[:, 1]), max(nodes[:, 1]))
