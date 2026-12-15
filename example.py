@@ -53,8 +53,8 @@ def save_figure(fig, file_path):
 
 
 def metric_formula_labels():
-    return {'K': f'K by ({K_FORMULA_NUMBER})', 'M': r'$\mathbf{M}$' + f' by ({M_FORMULA_NUMBER})',
-            'N': f'N by ({N_FORMULA_NUMBER})', 'Q': r'$\mathbf{Q}$' + f' by ({Q_FORMULA_NUMBER})'}
+    return {'K': f'K by ({K_FORMULA_NUMBER})', 'M': r'$|\mathbf{M}|$' + f' by ({M_FORMULA_NUMBER})',
+            'N': f'N by ({N_FORMULA_NUMBER})', 'Q': r'$|\mathbf{Q}|$' + f' by ({Q_FORMULA_NUMBER})'}
 
 
 def set_metric_labels(ax_curvature, ax_force, compare, use_momentum_and_force):
@@ -416,6 +416,7 @@ def plot_force_convergence_grid(
         save_file_name: str = None,
         numeric: bool = False,
         show_plot: bool = False,
+        prepared_cases: dict = None,
 ):
     """Plot N and |Q| for independent uniform subdivisions of the same example."""
     dummy_counts = list(dummy_counts)
@@ -429,16 +430,23 @@ def plot_force_convergence_grid(
     real_n = np.sqrt(np.gradient(real_curvature, real_s) ** 2 + (real_curvature * real_torsion) ** 2)
     normalized_real_s = real_s / real_s[-1]
     rows = (len(dummy_counts) + columns - 1) // columns
-    fig, axes = plt.subplots(rows, columns, figsize=(7 * columns, 3.8 * rows),
-                             squeeze=False, constrained_layout=True)
-    for ax, count in zip(axes.flat, dummy_counts):
-        variables, axis, ls, _, _ = construct_smart_cbs(
-            nodes, dummies, start, finish, additional_dummies_per_segment=[count] if count else [],
-            refinement_iterations_n=REFINEMENT_ITERATIONS_N,
-        )
+    fig = plt.figure(figsize=(7 * columns, 3.8 * rows), constrained_layout=True)
+    grid = fig.add_gridspec(rows, 2 * columns)
+    for index, count in enumerate(dummy_counts):
+        row, column = divmod(index, columns)
+        in_row = min(columns, len(dummy_counts) - row * columns)
+        grid_column = columns - in_row + 2 * column
+        ax = fig.add_subplot(grid[row, grid_column:grid_column + 2])
+        if prepared_cases is None:
+            variables, axis, ls, _, final_dummies = construct_smart_cbs(
+                nodes, dummies, start, finish, additional_dummies_per_segment=[count] if count else [],
+                refinement_iterations_n=REFINEMENT_ITERATIONS_N,
+            )
+        else:
+            variables, axis, ls, _, final_dummies = prepared_cases[count]
         ax.set_xlabel(r'$s\quad/\quad L$')
         ax.set_ylabel(r'$N,\ |\mathbf{Q}|$')
-        ax.set_title(f'd = {count}')
+        ax.set_title(f'd = {count} ({np.count_nonzero(final_dummies)} in total)')
         plot_cbs_metrics(
             variables, axis, ls, [count], dummies, SUBSEGMENTS_N,
             CBS_METRICS_COLOR, CBS_MOMENTUM_AND_FORCE_COLOR, numeric,
@@ -446,9 +454,6 @@ def plot_force_convergence_grid(
         )
         ax.plot(normalized_real_s, real_n, color='#008080aa', label='reference N')
         show_metric_legend(ax)
-    for ax in list(axes.flat)[len(dummy_counts):]:
-        ax.set_visible(False)
-
     if save_file_name:
         file_path = example_save_folder / save_file_name
         save_figure(fig, f'{file_path}_force_grid')
@@ -529,46 +534,35 @@ L: {cbs_length:.6f}; EoD: {eod:.6f}; CVI: {cvi:.6f}; DI: {di:.6f}"
             save_figure(fig_points, f"{file_path}_points")
 
     if plot_metrics:
-        fig_metrics = plt.figure(figsize=(16, 8))
-        gs = GridSpec(2, 2, figure=fig_metrics, right=0.99, left=0.075, top=0.975, bottom=0.075, hspace=0.15, wspace=0.15)
+        fig_metrics = plt.figure(figsize=(16, 5))
+        gs = GridSpec(1, 2, figure=fig_metrics, right=0.99, left=0.075, top=0.975, bottom=0.12, wspace=0.15)
 
         ax_curvature = fig_metrics.add_subplot(gs[0, 0])
         ax_curvature.set_xlabel("$s\\quad/\\quadL$")
 
-        ax_force = fig_metrics.add_subplot(gs[1, 0])
+        ax_force = fig_metrics.add_subplot(gs[0, 1])
         ax_force.set_xlabel("$s\\quad/\\quadL$")
         set_metric_labels(ax_curvature, ax_force, COMPARE_APPROX_AND_VARS, use_momentum_and_force)
-
-        ax_torsion = fig_metrics.add_subplot(gs[0, 1])
-        ax_torsion.set_xlabel("$s\\quad/\\quadL$")
-        ax_torsion.set_ylabel("$T$")
-
-        ax_darbu = fig_metrics.add_subplot(gs[1, 1])
-        ax_darbu.set_xlabel("$s\\quad/\\quadL$")
-        ax_darbu.set_ylabel("$\\Omega$")
 
         plot_cbs_metrics(
             cbs_variables, axis, ls, ADDITIONAL_DUMMIES_PER_SEGMENT, dummy_indices if USE_ADAPTIVE_DUMMIES else dummies,
             SUBSEGMENTS_N, CBS_METRICS_COLOR, CBS_MOMENTUM_AND_FORCE_COLOR, numeric,
             use_momentum_and_force, COMPARE_APPROX_AND_VARS,
-            ax_curvature, ax_force, ax_torsion, ax_darbu,
+            ax_curvature, ax_force,
             node_indices=np.arange(len(nodes)) if USE_ADAPTIVE_DUMMIES else None,
             formula_labels=metric_formula_labels(),
         )
 
         real_curvature = np.array([k for (k, _) in real_curvature_and_torsion])
         real_torsion = np.array([t for (_, t) in real_curvature_and_torsion])
-        real_darbu = np.sqrt(real_curvature**2 + real_torsion**2)
         real_curvature_torsion = real_curvature * real_torsion
         real_curvature_grad = np.gradient(real_curvature, real_s)
         real_force = np.sqrt(real_curvature_torsion**2 + real_curvature_grad ** 2)
         real_normalized_s = real_s / real_s[-1]
 
         ax_curvature.plot(real_normalized_s, real_curvature, color='#008080aa', label='reference K')
-        ax_torsion.plot(real_normalized_s, real_torsion, color='#008080aa', label='reference T')
-        ax_darbu.plot(real_normalized_s, real_darbu, color='#008080aa', label=r'reference $\Omega$')
         ax_force.plot(real_normalized_s, real_force, color='#008080aa', label='reference N')
-        show_metric_legend(ax_curvature, ax_force, ax_torsion, ax_darbu)
+        show_metric_legend(ax_curvature, ax_force)
 
         if file_path:
             save_figure(fig_metrics, f"{file_path}_metrics")
@@ -706,35 +700,26 @@ L: {cbs_length:.6f}; EoD: {eod:.6f}; CVI: {cvi:.6f}; DI: {di:.6f}"
             save_figure(fig_points, f"{file_path}_points")
 
     if plot_metrics:
-        fig_metrics = plt.figure(figsize=(16, 8))
-        gs = GridSpec(2, 2, figure=fig_metrics, right=0.99, left=0.075, top=0.975, bottom=0.075, hspace=0.15,
-                      wspace=0.15)
+        fig_metrics = plt.figure(figsize=(16, 5))
+        gs = GridSpec(1, 2, figure=fig_metrics, right=0.99, left=0.075, top=0.975, bottom=0.12, wspace=0.15)
 
         ax_curvature = fig_metrics.add_subplot(gs[0, 0])
         ax_curvature.set_xlabel("$s\\quad/\\quadL$")
 
-        ax_force = fig_metrics.add_subplot(gs[1, 0])
+        ax_force = fig_metrics.add_subplot(gs[0, 1])
         ax_force.set_xlabel("$s\\quad/\\quadL$")
         set_metric_labels(ax_curvature, ax_force, COMPARE_APPROX_AND_VARS, use_momentum_and_force)
-
-        ax_torsion = fig_metrics.add_subplot(gs[0, 1])
-        ax_torsion.set_xlabel("$s\\quad/\\quadL$")
-        ax_torsion.set_ylabel("$T$")
-
-        ax_darbu = fig_metrics.add_subplot(gs[1, 1])
-        ax_darbu.set_xlabel("$s\\quad/\\quadL$")
-        ax_darbu.set_ylabel("$\\Omega$")
 
         plot_cbs_metrics(
             cbs_variables, axis, ls, ADDITIONAL_DUMMIES_PER_SEGMENT, dummy_indices if USE_ADAPTIVE_DUMMIES else dummies,
             SUBSEGMENTS_N, CBS_METRICS_COLOR, CBS_MOMENTUM_AND_FORCE_COLOR, numeric,
             use_momentum_and_force, COMPARE_APPROX_AND_VARS,
-            ax_curvature, ax_force, ax_torsion, ax_darbu,
+            ax_curvature, ax_force,
             node_indices=np.arange(len(nodes)) if USE_ADAPTIVE_DUMMIES else None,
             formula_labels=metric_formula_labels(),
         )
 
-        show_metric_legend(ax_curvature, ax_force, ax_torsion, ax_darbu)
+        show_metric_legend(ax_curvature, ax_force)
 
         if file_path:
             save_figure(fig_metrics, f"{file_path}_metrics")

@@ -73,7 +73,7 @@ def plot_cbs_metrics(
             ax_curvature.vlines(node_ss_normalized, ymin=ymin, ymax=ymax, colors=node_ss_colors,
                             linestyles='dashed')
         elif use_momentum_and_force:
-            ax_curvature.plot(ss_normalized, momentum, color=momentum_and_force_color, linestyle='dashed', label=labels.get('M', '|M|'))
+            ax_curvature.plot(ss_normalized, momentum, color=color, label=labels.get('M', '|M|'))
             ax_curvature.vlines(node_ss_normalized, ymin=np.min(momentum), ymax=np.max(momentum), colors=node_ss_colors,
                             linestyles='dashed')
         else:
@@ -99,7 +99,7 @@ def plot_cbs_metrics(
             ax_force.vlines(node_ss_normalized, ymin=ymin, ymax=ymax, colors=node_ss_colors,
                             linestyles='dashed')
         elif use_momentum_and_force:
-            ax_force.plot(ss_normalized, force, color=momentum_and_force_color, linestyle='dashed', label=labels.get('Q', '|Q|'))
+            ax_force.plot(ss_normalized, force, color=color, label=labels.get('Q', '|Q|'))
             ax_force.vlines(node_ss_normalized, ymin=np.min(force), ymax=np.max(force), colors=node_ss_colors,
                             linestyles='dashed')
         else:
