@@ -27,12 +27,12 @@ SHOW_PLOT = False
 SHOW_LEGEND = True
 K_FORMULA_NUMBER = '?'
 M_FORMULA_NUMBER = '?'
-N_FORMULA_NUMBER = '?'
+V_FORMULA_NUMBER = '?'
 Q_FORMULA_NUMBER = '?'
-REFINEMENT_ITERATIONS = 3
+REFINEMENT_ITERATIONS = 6
 SUBSEGMENTS = 25
 
-# `both` = 3D curve and K/N plots; `metrics` = the four metric plots.
+# `both` = 3D curve and K/V plots; `metrics` = K/V plots only.
 # Use None to omit a figure while keeping the case in the table.
 NORMAL_DUMMIES = {
     'table': '1', 'points': 5,
@@ -40,12 +40,13 @@ NORMAL_DUMMIES = {
         {'d': 0, 'figure': '7a', 'kind': 'both'},
         {'d': 5, 'figure': None},
         {'d': 8, 'figure': '7b', 'kind': 'both'},
-        {'d': 14, 'figure': '7c', 'kind': 'both'},
-        {'d': 44, 'figure': '7d', 'kind': 'metrics'},
+        {'d': 14, 'figure': None},
+        {'d': 44, 'figure': None},
         {'d': 89, 'figure': None},
         {'d': 179, 'figure': None},
     ],
-    'grid': {'dummies': [89, 179], 'columns': 2, 'figure': '7e'},
+    'metrics_grid': {'dummies': [14, 44], 'columns': 2, 'figure': '7c'},
+    'grid': {'dummies': [89, 179], 'columns': 2, 'figure': '7d'},
 }
 NORMAL_CONVERGENCE = [
     {'d': 8, 'table': '2a'},
@@ -55,9 +56,9 @@ NORMAL_POINTS = {
     'table': '3',
     'cases': [
         {'points': 5, 'd': 89, 'figure': None},
-        {'points': 6, 'd': 80, 'figure': '7f'},
-        {'points': 7, 'd': 70, 'figure': '7g'},
-        {'points': 10, 'd': 45, 'figure': '7h'},
+        {'points': 6, 'd': 80, 'figure': '7e'},
+        {'points': 7, 'd': 70, 'figure': '7f'},
+        {'points': 10, 'd': 45, 'figure': '7g'},
     ],
 }
 
@@ -143,6 +144,47 @@ def write_table(number, columns, rows):
     print(f'Saved {path}', flush=True)
 
 
+def draw_metrics_grid(results, config):
+    counts, columns = config['dummies'], config['columns']
+    if not counts or not isinstance(columns, int) or isinstance(columns, bool) or columns < 1:
+        raise ValueError('The metrics grid needs dummy counts and a positive column count.')
+    rows = (len(counts) + columns - 1) // columns
+    fig = plt.figure(figsize=(7 * columns, 7 * rows), constrained_layout=True)
+    grid = fig.add_gridspec(2 * rows, 2 * columns)
+    for index, count in enumerate(counts):
+        row, column = divmod(index, columns)
+        in_row = min(columns, len(counts) - row * columns)
+        col = columns - in_row + 2 * column
+        curvature_ax = fig.add_subplot(grid[2 * row, col:col + 2])
+        force_ax = fig.add_subplot(grid[2 * row + 1, col:col + 2])
+        result = results[count]
+        curvature_ax.set_title(f"d = {count} ({result['dummy_total']} in total)")
+        variables, axis, lengths, _, _ = result['solution']
+        source = result['source']
+        for ax in (curvature_ax, force_ax):
+            ax.set_xlabel(r'$s\quad/\quad L$')
+        ex.set_metric_labels(curvature_ax, force_ax, True, False)
+        ex.plot_cbs_metrics(
+            variables, axis, lengths, [count], source[4], SUBSEGMENTS,
+            ex.CBS_METRICS_COLOR, ex.CBS_MOMENTUM_AND_FORCE_COLOR,
+            compare_approx_and_vars=True, ax_curvature=curvature_ax, ax_force=force_ax,
+            formula_labels=ex.metric_formula_labels(),
+        )
+        real_s, real_kt = source[1:3]
+        k, t = real_kt[:, 0], real_kt[:, 1]
+        v = np.sqrt(np.gradient(k, real_s) ** 2 + (k * t) ** 2)
+        curvature_ax.plot(real_s / real_s[-1], k, color='#008080aa', label='reference K')
+        force_ax.plot(real_s / real_s[-1], v, color='#008080aa', label='reference V')
+        ex.show_metric_legend(curvature_ax, force_ax)
+    path = OUTPUT_DIR / f"figure_{config['figure']}_metrics_grid"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    ex.save_figure(fig, path)
+    print(f'Saved {path}.{IMAGE_FORMAT}', flush=True)
+    if SHOW_PLOT:
+        plt.show()
+    plt.close(fig)
+
+
 def draw_case(result, figure_number, kind='both', compare=False, walls=None):
     if kind not in ('both', 'metrics'):
         raise ValueError(f'Unknown figure kind: {kind}')
@@ -192,7 +234,7 @@ def draw_case(result, figure_number, kind='both', compare=False, walls=None):
         s = real_s / real_s[-1]
         n = np.sqrt(np.gradient(k, real_s) ** 2 + (k * t) ** 2)
         curvature_ax.plot(s, k, color='#008080aa', label='reference K')
-        force_ax.plot(s, n, color='#008080aa', label='reference N')
+        force_ax.plot(s, n, color='#008080aa', label='reference V')
     ex.show_metric_legend(*[ax for ax in (curvature_ax, force_ax, torsion_ax, darbu_ax) if ax is not None])
     path = OUTPUT_DIR / f'figure_{figure_number}'
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -208,8 +250,10 @@ def prepare_normal_dummies(tables, figures):
     source = source_curve('normal', cfg['points'])
     needed = {c['d'] for c in cfg['cases'] if tables or (figures and c.get('figure'))}
     grid = cfg.get('grid')
-    if figures and grid and grid.get('figure'):
-        needed.update(grid['dummies'])
+    metrics_grid = cfg.get('metrics_grid')
+    for selected_grid in (grid, metrics_grid):
+        if figures and selected_grid and selected_grid.get('figure'):
+            needed.update(selected_grid['dummies'])
     results = {}
     for d in sorted(needed):
         print(f'normal: {d} dummies per segment', flush=True)
@@ -222,6 +266,8 @@ def prepare_normal_dummies(tables, figures):
         for case in cfg['cases']:
             if case.get('figure'):
                 draw_case(results[case['d']], case['figure'], case.get('kind', 'both'), compare=True)
+        if metrics_grid and metrics_grid.get('figure'):
+            draw_metrics_grid(results, metrics_grid)
         if grid and grid.get('figure'):
             ex.plot_force_convergence_grid(
                 lambda: source, grid['dummies'], columns=grid['columns'],
@@ -307,7 +353,7 @@ def main():
     ex.IMAGE_FORMAT = IMAGE_FORMAT
     ex.SHOW_METRIC_LEGEND = SHOW_LEGEND
     ex.K_FORMULA_NUMBER, ex.M_FORMULA_NUMBER = K_FORMULA_NUMBER, M_FORMULA_NUMBER
-    ex.N_FORMULA_NUMBER, ex.Q_FORMULA_NUMBER = N_FORMULA_NUMBER, Q_FORMULA_NUMBER
+    ex.V_FORMULA_NUMBER, ex.Q_FORMULA_NUMBER = V_FORMULA_NUMBER, Q_FORMULA_NUMBER
     ex.REFINEMENT_ITERATIONS_N, ex.SUBSEGMENTS_N = REFINEMENT_ITERATIONS, SUBSEGMENTS
     ex.USE_ADAPTIVE_DUMMIES = False
     selected = args.only or sections

@@ -7,6 +7,7 @@ from backend import construct_smart_cbs, construct_adaptive_cbs, get_cbs_curvatu
     get_cbs_eod_by_momentum
 from frontend import plot_3d_cbs, plot_cbs_metrics, plot_yz_plane
 from backend.utils import format_csv_value
+from backend.curvature import get_cbs_momentum_and_force_at_point
 
 import matplotlib
 matplotlib.use('tkagg')
@@ -38,10 +39,10 @@ DUMMY_POINTS_N_TO_USE_MOMENTUM_AND_FORCE = 100
 CBS_METRICS_COLOR = '#ff7f50cc'
 CBS_MOMENTUM_AND_FORCE_COLOR = '#550055aa'
 COMPARE_APPROX_AND_VARS = False
-SHOW_METRIC_LEGEND = False
+SHOW_METRIC_LEGEND = True
 K_FORMULA_NUMBER = '?'
 M_FORMULA_NUMBER = '?'
-N_FORMULA_NUMBER = '?'
+V_FORMULA_NUMBER = '?'
 Q_FORMULA_NUMBER = '?'
 # ↑ Input ↑
 
@@ -53,20 +54,20 @@ def save_figure(fig, file_path):
 
 
 def metric_formula_labels():
-    return {'K': f'K by ({K_FORMULA_NUMBER})', 'M': r'$|\mathbf{M}|$' + f' by ({M_FORMULA_NUMBER})',
-            'N': f'N by ({N_FORMULA_NUMBER})', 'Q': r'$|\mathbf{Q}|$' + f' by ({Q_FORMULA_NUMBER})'}
+    return {'K': f'K by ({K_FORMULA_NUMBER})', 'M': r'$|\mathbf{M}|$',
+            'V': f'V by ({V_FORMULA_NUMBER})', 'Q': r'$|\mathbf{Q}|$'}
 
 
 def set_metric_labels(ax_curvature, ax_force, compare, use_momentum_and_force):
     if compare:
         ax_curvature.set_ylabel(r'$K,\ |\mathbf{M}|$')
-        ax_force.set_ylabel(r'$N,\ |\mathbf{Q}|$')
+        ax_force.set_ylabel(r'$V,\ |\mathbf{Q}|$')
     elif use_momentum_and_force:
         ax_curvature.set_ylabel(r'$|\mathbf{M}|$')
         ax_force.set_ylabel(r'$|\mathbf{Q}|$')
     else:
         ax_curvature.set_ylabel(r'$K$')
-        ax_force.set_ylabel(r'$N$')
+        ax_force.set_ylabel(r'$V$')
 
 
 def show_metric_legend(*axes):
@@ -83,9 +84,10 @@ def convergence_recorder(numeric, loop, reference_curvature=None):
     chord_scales = None
     previous_moments = None
     initial_dummy_mask = None
+    previous_snapshot = None
 
     def record(stage, insertion_stage, refinement, nodes, dummies, variables, axis, ls, previous_nodes):
-        nonlocal chord_scales, previous_moments, initial_dummy_mask
+        nonlocal chord_scales, previous_moments, initial_dummy_mask, previous_snapshot
         ss = get_cbs_s(variables, ls, SUBSEGMENTS_N)
         with np.errstate(divide='ignore', invalid='ignore'):
             curvature, torsion = get_cbs_curvature_and_numeric_torsion(variables, axis, ls, SUBSEGMENTS_N) \
@@ -97,7 +99,7 @@ def convergence_recorder(numeric, loop, reference_curvature=None):
         indices = np.flatnonzero(dummy_mask)
         dummy_moments = momentum[indices * SUBSEGMENTS_N]
         delta_w, delta_m = '', ''
-        if not rows:
+        if not rows or stage == 'insertion':
             initial_dummy_mask = dummy_mask.copy()
             chord_scales = np.zeros(len(nodes))
             real = np.flatnonzero(~dummy_mask)
@@ -111,6 +113,36 @@ def convergence_recorder(numeric, loop, reference_curvature=None):
                 chord_scales[i] = np.linalg.norm(nodes[right_i] - nodes[left_i])
             if len(indices) and np.any(chord_scales[indices] == 0):
                 raise ValueError('A reference chord between real points has zero length.')
+            if stage == 'insertion' and len(indices):
+                old_nodes, old_variables, old_lengths, old_moments = previous_snapshot
+                segment_count = len(old_lengths)
+                new_segment_count = len(ls)
+                if new_segment_count % segment_count:
+                    raise ValueError('The inserted points must subdivide every segment uniformly.')
+                subdivisions = new_segment_count // segment_count
+                expected_nodes = segment_count * subdivisions + (0 if loop else 1)
+                if len(nodes) != expected_nodes:
+                    raise ValueError('The inserted points do not match the original segments.')
+                reference_nodes = np.empty_like(nodes)
+                reference_moments = np.empty(len(nodes))
+                for i in range(segment_count):
+                    start_index = i * subdivisions
+                    reference_nodes[start_index] = old_nodes[i]
+                    reference_moments[start_index] = old_moments[i]
+                    for j in range(1, subdivisions):
+                        fraction = j / subdivisions
+                        index = start_index + j
+                        reference_nodes[index] = (old_nodes[i] + fraction *
+                                                  (old_nodes[(i + 1) % len(old_nodes)] - old_nodes[i]))
+                        reference_moments[index] = get_cbs_momentum_and_force_at_point(
+                            old_variables, old_lengths, subdivisions, i, j)[0]
+                if not loop:
+                    reference_nodes[-1] = old_nodes[-1]
+                    reference_moments[-1] = old_moments[-1]
+                delta_w = np.max(np.linalg.norm(nodes[indices] - reference_nodes[indices], axis=1)
+                                 / chord_scales[indices])
+                if reference_curvature is not None and np.isfinite(reference_curvature) and reference_curvature > 0:
+                    delta_m = np.max(np.abs(dummy_moments - reference_moments[indices])) / reference_curvature
         elif previous_nodes is not None:
             if len(nodes) != len(initial_dummy_mask) or not np.array_equal(dummy_mask, initial_dummy_mask):
                 raise ValueError('Convergence table requires a fixed set of dummy points.')
@@ -125,6 +157,7 @@ def convergence_recorder(numeric, loop, reference_curvature=None):
             'delta_W_max': delta_w, 'delta_M_max': delta_m,
         })
         previous_moments = dummy_moments.copy()
+        previous_snapshot = (nodes.copy(), variables.copy(), ls.copy(), momentum[::SUBSEGMENTS_N].copy())
 
     return rows, record
 
@@ -144,6 +177,9 @@ def convergence_metadata(initial_nodes, initial_dummies, final_dummies, loop, re
                  and np.isfinite(reference_curvature) and reference_curvature > 0 else 'unavailable')
     return (f'Convergence: real points={len(real_nodes)}; dummy points={np.count_nonzero(final_dummies)}; '
             f'initial dummy points={np.count_nonzero(initial_dummies)}\n'
+            'Rows start with the original spline; added dummy points are inserted on that spline.\n'
+            'Insertion: dummy displacement is measured from its corresponding point on the previous chord;\n'
+            'moment change compares the new spline with the previous spline at that chord parameter.\n'
             f'Reference chord lengths: {", ".join(f"{length:.9g}" for length in chord_lengths)}\n'
             f'Reference mean curvature: {reference}\n'
             'delta_W_max: max dummy displacement / original real-point chord length\n'
@@ -173,19 +209,6 @@ def construct_example_cbs(nodes, dummies, start, finish, callback):
         count = additions[0] if additions else 0
         if not isinstance(count, (int, np.integer)) or count < 0:
             raise ValueError('The number of dummy points must be a nonnegative integer.')
-        loop = start is None and finish is None
-        new_nodes, new_dummies = [], []
-        segments = len(nodes) if loop else len(nodes) - 1
-        for i in range(segments):
-            new_nodes.append(nodes[i])
-            new_dummies.append(dummies[i])
-            for j in range(1, count + 1):
-                new_nodes.append(nodes[i] + (nodes[(i + 1) % len(nodes)] - nodes[i]) * j / (count + 1))
-                new_dummies.append(1)
-        if not loop:
-            new_nodes.append(nodes[-1])
-            new_dummies.append(dummies[-1])
-        nodes, dummies, additions = np.asarray(new_nodes), np.asarray(new_dummies), []
     return construct_smart_cbs(
         nodes, dummies, start, finish, additional_dummies_per_segment=additions,
         refinement_iterations_n=REFINEMENT_ITERATIONS_N, iteration_callback=callback,
@@ -337,7 +360,7 @@ def example_logarithmic(segments_n: int):
         return (3**0.5) * (np.exp(phi) - np.exp(phi0))
 
     eod = 2 / 3**0.5 / 3 * (np.exp(-phi0) - np.exp(-phi1))
-    cvi = 16 / 3**0.5 / 81 * (np.exp(-3*phi0) - np.exp(-3*phi1))
+    cvi = 8 / 3**0.5 / 81 * (np.exp(-3*phi0) - np.exp(-3*phi1))
     di = (np.exp(-phi0) - np.exp(-phi1)) / 3**0.5
 
     return analytical_example(
@@ -418,7 +441,7 @@ def plot_force_convergence_grid(
         show_plot: bool = False,
         prepared_cases: dict = None,
 ):
-    """Plot N and |Q| for independent uniform subdivisions of the same example."""
+    """Plot V and |Q| for independent uniform subdivisions of the same example."""
     dummy_counts = list(dummy_counts)
     if not dummy_counts or any(not isinstance(n, (int, np.integer)) or isinstance(n, bool) or n < 0 for n in dummy_counts):
         raise ValueError('dummy_counts must contain nonnegative integer counts.')
@@ -445,14 +468,14 @@ def plot_force_convergence_grid(
         else:
             variables, axis, ls, _, final_dummies = prepared_cases[count]
         ax.set_xlabel(r'$s\quad/\quad L$')
-        ax.set_ylabel(r'$N,\ |\mathbf{Q}|$')
+        ax.set_ylabel(r'$V,\ |\mathbf{Q}|$')
         ax.set_title(f'd = {count} ({np.count_nonzero(final_dummies)} in total)')
         plot_cbs_metrics(
             variables, axis, ls, [count], dummies, SUBSEGMENTS_N,
             CBS_METRICS_COLOR, CBS_MOMENTUM_AND_FORCE_COLOR, numeric,
             compare_approx_and_vars=True, ax_force=ax, formula_labels=metric_formula_labels(),
         )
-        ax.plot(normalized_real_s, real_n, color='#008080aa', label='reference N')
+        ax.plot(normalized_real_s, real_n, color='#008080aa', label='reference V')
         show_metric_legend(ax)
     if save_file_name:
         file_path = example_save_folder / save_file_name
@@ -561,7 +584,7 @@ L: {cbs_length:.6f}; EoD: {eod:.6f}; CVI: {cvi:.6f}; DI: {di:.6f}"
         real_normalized_s = real_s / real_s[-1]
 
         ax_curvature.plot(real_normalized_s, real_curvature, color='#008080aa', label='reference K')
-        ax_force.plot(real_normalized_s, real_force, color='#008080aa', label='reference N')
+        ax_force.plot(real_normalized_s, real_force, color='#008080aa', label='reference V')
         show_metric_legend(ax_curvature, ax_force)
 
         if file_path:
@@ -604,7 +627,7 @@ L: {cbs_length:.6f}; EoD: {eod:.6f}; CVI: {cvi:.6f}; DI: {di:.6f}"
         real_normalized_s = real_s / real_s[-1]
 
         ax_curvature.plot(real_normalized_s, real_curvature, color='#008080aa', label='reference K')
-        ax_force.plot(real_normalized_s, real_force, color='#008080aa', label='reference N')
+        ax_force.plot(real_normalized_s, real_force, color='#008080aa', label='reference V')
         show_metric_legend(ax_curvature, ax_force)
 
         if file_path:
@@ -794,17 +817,23 @@ if __name__ == '__main__':
     #     plot_both=True, show_plot=False, save_file_name="helix_1_0",
     # )
     #
-    ADDITIONAL_DUMMIES_PER_SEGMENT = [5]
-    run_example_to_compare_cbs_with_real_curve(
-        lambda: example_helix(r=1, h=1, segments_n=4),
-        plot_both=True, show_plot=False, save_file_name="helix_1_5",
-    )
-    #
-    # ADDITIONAL_DUMMIES_PER_SEGMENT = [8]
+    # ADDITIONAL_DUMMIES_PER_SEGMENT = [5]
     # run_example_to_compare_cbs_with_real_curve(
     #     lambda: example_helix(r=1, h=1, segments_n=4),
-    #     plot_both=True, show_plot=False, save_file_name="helix_1_8",
+    #     plot_both=True, show_plot=False, save_file_name="helix_1_5",
     # )
+    #
+    ADDITIONAL_DUMMIES_PER_SEGMENT = [8]
+    run_example_to_compare_cbs_with_real_curve(
+        lambda: example_helix(r=1, h=1, segments_n=4),
+        plot_both=True, show_plot=False, save_file_name="helix_1_8",
+    )
+    plot_force_convergence_grid(
+        lambda: example_helix(r=1, h=1, segments_n=4),
+        dummy_counts=[44, 89, 179],
+        columns=2,
+        save_file_name="helix",
+    )
     #
     # ADDITIONAL_DUMMIES_PER_SEGMENT = [14]
     # run_example_to_compare_cbs_with_real_curve(

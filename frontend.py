@@ -92,7 +92,7 @@ def plot_cbs_metrics(
 
     if ax_force:
         if compare_approx_and_vars:
-            ax_force.plot(ss_normalized, force_approx, color=color, label=labels.get('N', 'N'))
+            ax_force.plot(ss_normalized, force_approx, color=color, label=labels.get('V', 'V'))
             ax_force.plot(ss_normalized, force, color=momentum_and_force_color, linestyle='dashed', label=labels.get('Q', '|Q|'))
             ymin = min(np.min(force), np.min(force_approx))
             ymax = max(np.max(force), np.max(force_approx))
@@ -103,7 +103,7 @@ def plot_cbs_metrics(
             ax_force.vlines(node_ss_normalized, ymin=np.min(force), ymax=np.max(force), colors=node_ss_colors,
                             linestyles='dashed')
         else:
-            ax_force.plot(ss_normalized, force_approx, color=color, label=labels.get('N', 'N'))
+            ax_force.plot(ss_normalized, force_approx, color=color, label=labels.get('V', 'V'))
             ax_force.vlines(node_ss_normalized, ymin=np.min(force_approx), ymax=np.max(force_approx), colors=node_ss_colors,
                             linestyles='dashed')
 

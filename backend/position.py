@@ -17,7 +17,7 @@ def get_cbs_point_at(
     segment_i, l, variables = get_cbs_variables_at_point(cbs_variables, ls, subsegments_n, segment_i, subsegment_i, l)
     wn, wb, an, ab, _, _, _, _ = variables
     corrected_n = np.cos(ab) * axis[segment_i][1] - np.sin(ab) * axis[segment_i][0]
-    corrected_b = np.cos(an) * axis[segment_i][2] - np.sin(an) * axis[segment_i][0]
+    corrected_b = np.cos(an) * axis[segment_i][2] + np.sin(an) * axis[segment_i][0]
     return nodes[segment_i] + l * axis[segment_i][0] + wn * corrected_n + wb * corrected_b
 
 def get_cbs_points(

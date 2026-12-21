@@ -235,7 +235,7 @@ def get_cbs_velocity_at_point(variables: np.ndarray) -> np.ndarray:
     san, sab, can, cab = np.sin(an), np.sin(ab), np.cos(an), np.cos(ab)
 
     return np.array([
-        1 - ab * sab + wn * cab * mb + an * san + wb * can * mn,
+        1 - ab * sab + wn * cab * mb - an * san - wb * can * mn,
         ab * cab + wn * sab * mb,
         -an * can + wb * san * mn,
     ])
@@ -246,7 +246,7 @@ def get_cbs_acceleration_at_point(variables: np.ndarray) -> np.ndarray:
 
     return np.array([
         mb * sab + 2 * ab * cab * mb + wn * sab * mb * mb - wn * cab * qn \
-        - mn * san - 2 * an * can * mn + wb * san * mn * mn + wb * can * qb,
+        + mn * san + 2 * an * can * mn - wb * san * mn * mn - wb * can * qb,
 
         -mb * cab + 2 * ab * sab * mb - wn * cab * mb * mb - wn * sab * qn,
 
@@ -259,7 +259,7 @@ def get_cbs_acceleration_deriv_at_point(variables: np.ndarray) -> np.ndarray:
 
     return np.array([
         -qn*sab - 3*cab*mb**2 + 3*ab*sab*mb**2 - 3*ab*cab*qn - wn*cab*mb**3 - 3*wn*sab*mb*qn \
-        -qb*san + 3*can*mn**2 - 3*an*san*mn**2 - 3*an*can*qb - wb*can*mn**3 + 3*wb*san*mn*qb,
+        +qb*san - 3*can*mn**2 + 3*an*san*mn**2 + 3*an*can*qb + wb*can*mn**3 - 3*wb*san*mn*qb,
 
         qn*cab - 3*sab*mb**2 - 3*ab*cab*mb**2 - 3*ab*sab*qn + 3*wn*cab*mb*qn - wn*sab*mb**3,
 
