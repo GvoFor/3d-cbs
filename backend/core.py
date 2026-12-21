@@ -1,6 +1,5 @@
 import numpy as np
 import numpy.linalg as la
-from itertools import chain
 from numpy import sin, cos
 from scipy.sparse import csr_matrix
 from scipy.sparse.linalg import spsolve
@@ -84,25 +83,12 @@ def _construct_local_axis(
         if la.norm(cross) > tolerance:
             b = cross / la.norm(cross)
         else:
-            b = None
-            # Prefer the previous corrected binormal; otherwise search ahead.
-            references = chain([bs[-1]] if bs else [], (
-                cross / la.norm(cross) for cross in
-                (crosses[(i + offset) % points_n] for offset in range(1, points_n + 1))
-                if la.norm(cross) > tolerance
-            ))
-            for reference in references:
-                projected = reference - np.dot(reference, ts[i]) * ts[i]
-                if la.norm(projected) > tolerance:
-                    b = normalize(projected)
+            # A tangent cannot be parallel to both global x and y axes.
+            for reference in np.eye(3)[:2]:
+                b = la.cross(ts[i], reference)
+                if la.norm(b) > tolerance:
+                    b = normalize(b)
                     break
-            if b is None:
-                # A tangent cannot be parallel to both global x and y axes.
-                for reference in np.eye(3)[:2]:
-                    b = la.cross(ts[i], reference)
-                    if la.norm(b) > tolerance:
-                        b = normalize(b)
-                        break
         bs.append(b)
     for i in range(1, len(bs)):
         if bs[i].dot(bs[i - 1]) < 0:
