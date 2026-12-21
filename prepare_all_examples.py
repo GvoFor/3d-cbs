@@ -56,9 +56,9 @@ NORMAL_POINTS = {
     'table': '3',
     'cases': [
         {'points': 5, 'd': 89, 'figure': None},
-        {'points': 6, 'd': 80, 'figure': '7e'},
-        {'points': 7, 'd': 70, 'figure': '7f'},
-        {'points': 10, 'd': 45, 'figure': '7g'},
+        {'points': 6, 'd': 80, 'figure': None},
+        {'points': 7, 'd': 70, 'figure': None},
+        {'points': 10, 'd': 45, 'figure': '7e'},
     ],
 }
 
